@@ -4,11 +4,13 @@ The app builds and runs without these. Each one needs a click in a dashboard or 
 
 ## 1. Sentry internal integration (webhook)
 
-Dev Convex site (webhook target until prod is deployed):
+Production Convex site (use this one; the live app talks to prod):
+
+`https://kindred-puffin-715.convex.site/sentry/webhook`
+
+Dev site, if you are testing `npx convex dev`:
 
 `https://calm-schnauzer-205.convex.site/sentry/webhook`
-
-After the production Convex deploy, use the **prod** `*.convex.site` URL instead. The exact prod URL is printed at the end of the deploy and should replace this line.
 
 In Sentry (org `anhad-beri`):
 
@@ -46,6 +48,10 @@ The native Convex → Sentry exception integration needs Convex Pro. Ask in the 
 
 `sentry/uptime.json` is posted by `pnpm sentry:provision`. If Sentry returns 404 for `/api/0/organizations/anhad-beri/uptime/`, create the monitor in the UI for the worker `/healthz` URL and save a screenshot.
 
-## 7. Evidence screenshots
+## 7. Extra Vercel project
+
+A mistaken CLI deploy created a second Vercel project named `dist`. It is not the live app. Delete `dist` in the Vercel dashboard. The public site is `gremlin-arena`.
+
+## 8. Evidence screenshots
 
 Capture the files listed at the end of `docs/context/04_SENTRY_PLAN.md` into `docs/sentry-evidence/`.

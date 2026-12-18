@@ -1,6 +1,6 @@
 [build]
 builder = "DOCKERFILE"
-dockerfilePath = "Dockerfile"
+dockerfilePath = "worker.Dockerfile"
 
 [deploy]
 startCommand = "pnpm --filter worker start"

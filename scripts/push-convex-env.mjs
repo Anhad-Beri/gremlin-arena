@@ -39,7 +39,9 @@ for (const [name, value] of Object.entries(pairs)) {
     console.log(`skip ${name}`);
     continue;
   }
-  const result = spawnSync("npx", ["convex", "env", "set", name, value], {
+  const args = ["convex", "env", "set", name, value];
+  if (process.env.TARGET === "prod") args.splice(2, 0, "--prod");
+  const result = spawnSync("npx", args, {
     shell: true,
     encoding: "utf8",
   });

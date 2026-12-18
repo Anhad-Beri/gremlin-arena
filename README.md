@@ -6,6 +6,10 @@ Built for Build Break 2026, Week 1, Sentry track.
 
 ## Try it
 
+Live app: https://gremlin-arena.vercel.app
+Worker: https://gremlin-arena-production.up.railway.app
+Convex: https://kindred-puffin-715.convex.cloud
+
 1. Open the live URL and choose **Launch a demo raid**.
 2. Watch the lanes move from attacking to a Sentry signal, or to a blind spot.
 3. Open the report for the detection score, Seer text when it is available, and **Fix in Sentry** on Silent Saboteur.

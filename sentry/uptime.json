@@ -1,6 +1,6 @@
 {
   "name": "gremlin-worker healthz",
-  "url": "https://WORKER_HOST/healthz",
+  "url": "https://gremlin-arena-production.up.railway.app/healthz",
   "interval": "60",
   "timeout": 10
 }
