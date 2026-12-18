@@ -23,7 +23,7 @@ In Sentry (org `anhad-beri`):
 7. Copy the client secret and run this yourself (do not paste it into chat):
 
 ```bash
-npx convex env set SENTRY_WEBHOOK_SECRET <client secret>
+npx convex env set --prod SENTRY_WEBHOOK_SECRET <client secret>
 ```
 
 Until that secret is set, `POST /sentry/webhook` returns 503. Detection still polls the REST API with `SENTRY_AUTH_TOKEN`.
@@ -36,9 +36,9 @@ Until that secret is set, `POST /sentry/webhook` returns 503. Detection still po
 
 Connect the Sentry org to the public GitHub repo and set code mappings for `apps/web/src`, `apps/worker/src`, and `convex/`. Seer root cause still runs without this. Suspect commits and stack-trace links need it. Do not turn on Seer AI Code Review (deprecated).
 
-## 4. Anchor Browser against localhost
+## 4. Anchor Browser confirmation
 
-Anchor sessions are created only when `WEB_URL` is a public https URL. A cloud browser cannot open `localhost`. After Vercel is live, set `WEB_URL` on the worker to that origin.
+`WEB_URL` on the worker is the public Vercel origin. A rage-click session has not been confirmed in Sentry yet. Launch a raid that includes G09 and check Session Replay.
 
 ## 5. Convex Pro (F30)
 
