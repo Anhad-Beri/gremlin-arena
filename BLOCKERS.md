@@ -36,9 +36,13 @@ Until that secret is set, `POST /sentry/webhook` returns 503. Detection still po
 
 Connect the Sentry org to the public GitHub repo and set code mappings for `apps/web/src`, `apps/worker/src`, and `convex/`. Seer root cause still runs without this. Suspect commits and stack-trace links need it. Do not turn on Seer AI Code Review (deprecated).
 
-## 4. Anchor Browser confirmation
+## 4. Anchor Browser (Rage Quitter)
 
-`WEB_URL` on the worker is the public Vercel origin. A rage-click session has not been confirmed in Sentry yet. Launch a raid that includes G09 and check Session Replay.
+A live standard raid recorded `G09 landed: Anchor HTTP 402`. The attack is scored as "attack failed" and excluded from the score, so it is not a blind spot. Session Replay still has nothing to attach until Anchor accepts the session.
+
+1. Open the Anchor dashboard for the key in `.env.local` and clear the 402 (billing or plan limit).
+2. Confirm `ANCHOR_API_KEY` and `WEB_URL=https://gremlin-arena.vercel.app` are set on both Railway and Convex prod (`npx convex env set --prod`).
+3. Launch a standard raid and look for a Session Replay that contains the raid id.
 
 ## 5. Convex Pro (F30)
 

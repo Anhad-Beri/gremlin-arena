@@ -217,6 +217,8 @@ function Workspace() {
   const [busy, setBusy] = useState("");
   const latest = data?.audits?.[data.audits.length - 1];
   const report = latest?.report ? JSON.parse(latest.report) as { rows: Array<{ id: string; name: string; grade: string; why: string; fix: string }>; score: number } : null;
+  const latestDrill = data?.drills?.[data.drills.length - 1];
+  const drillReport = latestDrill?.report ? JSON.parse(latestDrill.report) as { steps: Array<{ name: string; ok: boolean; detail: string }>; score: number } : null;
   if (!data) return <Shell><p>Loading workspace…</p></Shell>;
   return (
     <Shell>
@@ -241,6 +243,18 @@ function Workspace() {
         ))}
       </div>
       {latest && <p className="mt-4 text-[13px]">Share link: <Link className="text-[var(--cyan)]" to={`/share/${latest.shareToken}`}>/share/{latest.shareToken}</Link></p>}
+      {drillReport && (
+        <section className="mt-6">
+          <h2 className="text-[16px]">Pipeline drill <span className="mono text-[var(--lime)]">{drillReport.score}</span></h2>
+          <ul className="mt-3 space-y-2">
+            {drillReport.steps.map((step) => (
+              <li key={step.name} className="hairline px-3 py-2 text-[13px]">
+                <span className="mono" style={{ color: step.ok ? "var(--lime)" : "var(--amber)" }}>{step.ok ? "pass" : "gap"}</span> {step.name} — {step.detail}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="mt-6 flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => void enqueue({ secret, gremlinId: "G01" })}>Live fire: tagged error</Button>
         <Button variant="outline" onClick={() => void kill({ secret, killed: !data.killed })}>{data.killed ? "Release kill switch" : "Kill switch"}</Button>

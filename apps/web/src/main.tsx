@@ -1,5 +1,3 @@
-import "geist/dist/css/sans.css";
-import "geist/dist/css/mono.css";
 import "./sentry";
 import React from "react";
 import ReactDOM from "react-dom/client";

@@ -14,7 +14,8 @@
     "test": "vitest run",
     "sentry:coverage": "tsx scripts/sentry-coverage.ts",
     "sentry:provision": "tsx scripts/sentry-provision.ts",
-    "seed": "convex run seed:run"
+    "seed": "convex run seed:run",
+    "start": "pnpm --filter worker start"
   },
   "dependencies": {
     "@convex-dev/rate-limiter": "^0.5.0",
