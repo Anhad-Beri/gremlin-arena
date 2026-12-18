@@ -2,7 +2,7 @@
 
 - **Project:** Gremlin Arena
 - **Event:** Build Break
-- **What it does:** Sends AI gremlins to attack a bakery shop and scores whether Sentry detects each attack, how fast, and with what evidence.
+- **What it does:** Audits a Sentry setup, fires labeled test failures through it, and scores which kinds of breakage would be caught. Crumb & Co. is the built-in demo.
 - **Live app:** https://gremlin-arena.vercel.app
 - **Repo:** https://github.com/Anhad-Beri/gremlin-arena
 - **Frontend:** Vercel
@@ -13,13 +13,13 @@
 - **Auth:** none
 - **AI models:** grok-3-mini
 - **Started:** 2026-12-18T18:34:12Z
-- **Last updated:** 2026-12-18T18:47:36Z
+- **Last updated:** 2026-12-18T19:16:00Z
 
 ## Partner evidence
 
 - **Convex:** raids, shop, detection, and the Sentry webhook (`convex/schema.ts`, `convex/raids.ts`, `convex/http.ts`)
 - **Mastra:** ShopBot, Commander, and Copilot agents (`apps/worker/src/agents.ts`)
-- **Sentry:** browser, worker, and Convex SDKs plus the feature tag index (`apps/web/src/sentry.ts`, `apps/worker/src/instrument.ts`, `convex/lib/sentry.ts`)
+- **Sentry:** browser, worker, and Convex SDKs, plus setup audit and a scoped drill client (`apps/web/src/sentry.ts`, `convex/lib/sentry.ts`, `convex/audit.ts`, `convex/drill.ts`)
 - **Anchor Browser:** rage-click session against the public shop (`apps/worker/src/anchor.ts`)
 
 ## Log
@@ -29,3 +29,6 @@ Shipped the arena in one session. Convex stores raids, gremlin runs, shop orders
 
 ### 2026-12-18 - d53f783
 Deployed production. The bakery and the raid lobby are on Vercel, the worker answers `/healthz` on Railway, and Convex production is `kindred-puffin-715`. A standard raid launched from the live site and gremlins moved to landed. Websocket connections to Convex are allowed by the site CSP (`apps/web/vercel.json`, `vercel.json`).
+
+### 2026-12-18 - d7590f3
+Added a bring-your-own Sentry flow and rebuilt the live raid. A workspace can run a setup audit or a labeled drill, and the demo raid narrates arming, impact, and Sentry polls on a system map. Misses carry a verdict and a fix instead of a bare blind spot (`convex/audit.ts`, `convex/detection.ts`, `apps/web/src/App.tsx`). Convex features: schema, indexes, queries, mutations, actions, HTTP actions.

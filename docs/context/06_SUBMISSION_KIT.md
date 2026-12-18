@@ -45,12 +45,12 @@ and PII is scrubbed before it leaves the client (verified by the Data Leaker gre
 
 ## Demo video script (2:30 max; Anhad records, screen + voice)
 
-1. **0:00–0:15 Hook.** "Every team runs Sentry. Almost nobody tests whether it would actually catch the
-   next incident. Gremlin Arena does, by attacking your app on purpose."
-2. **0:15–0:40 Launch.** Lobby → Launch Standard Raid. Lanes start. "Six gremlins: a crash, latency,
+1. **0:00–0:20 Connect.** Open **Test my Sentry setup**, choose the demo org, and run the audit. "This is a fire drill for the Sentry setup itself."
+2. **0:20–0:40 Drill and fix.** Run the pipeline drill, then point at one gap and the fix card.
+3. **0:40–1:05 Launch.** Watch a demo raid. "Six gremlins: a crash, latency,
    a prompt injection on our AI support bot, a token burner, a real browser rage-clicking, and a silent
    data corruptor."
-3. **0:40–1:20 Detections stream in.** Point at each lane turning green with its Sentry feature badge
+4. **1:05–1:25 Detections stream in.** Point at each lane turning green with its Sentry feature badge
    and TTD. Click G02 → evidence → the single trace from browser to Convex to worker to LLM.
    Click G06 → agent trace with the blocked refund tool call. Click G09 → the replay with rage clicks.
 4. **1:20–1:45 Seer.** Open G01's evidence card → Seer root cause pointing at the exact line.

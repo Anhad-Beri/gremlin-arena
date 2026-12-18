@@ -46,12 +46,16 @@ The native Convex → Sentry exception integration needs Convex Pro. Ask in the 
 
 ## 6. Uptime monitor (G13)
 
-`sentry/uptime.json` is posted by `pnpm sentry:provision`. If Sentry returns 404 for `/api/0/organizations/anhad-beri/uptime/`, create the monitor in the UI for the worker `/healthz` URL and save a screenshot.
+`pnpm sentry:provision` ran. Alert rules returned 404, the dashboard returned 400, and uptime returned 405. Create the pricing p95, shopbot token, and checkout.total_mismatch monitors in the Sentry UI from `sentry/alerts/`, and an uptime check for `https://gremlin-arena-production.up.railway.app/healthz`. Silent Saboteur stays the intentional blind spot until that mismatch monitor exists.
 
 ## 7. Extra Vercel project
 
 A mistaken CLI deploy created a second Vercel project named `dist`. It is not the live app. Delete `dist` in the Vercel dashboard. The public site is `gremlin-arena`.
 
-## 8. Evidence screenshots
+## 8. Drill follow-through
+
+Level 2 sends a labeled error on a scoped Node client and searches for it. Creating a temporary cron monitor, waiting out its timeout, deleting it, and triggering Seer on the drill issue are not finished. Those steps stay labeled in the drill report.
+
+## 9. Evidence screenshots
 
 Capture the files listed at the end of `docs/context/04_SENTRY_PLAN.md` into `docs/sentry-evidence/`.

@@ -1,6 +1,8 @@
-# Gremlin Arena: chaos engineering for your observability
+# Gremlin Arena: a fire drill for your Sentry setup
 
-**Does your Sentry setup actually catch what breaks?** Gremlin Arena sends AI gremlins to attack a live bakery on purpose, then measures whether Sentry caught each attack, how fast, with what evidence, and what Seer says the root cause is. A blind spot can be closed with one click.
+Connect your Sentry org and Gremlin Arena audits the setup, fires safe test failures through it, and shows which kinds of breakage you would catch, how fast, and which ones would slip through, with a fix for each gap. Crumb & Co. is the built-in demo target so anyone can watch a full raid.
+
+Sentry's own checks prove that data arrives. They do not prove that every kind of failure would be detected. That is the gap this app tests.
 
 Built for Build Break 2026, Week 1, Sentry track.
 
@@ -10,7 +12,7 @@ Live app: https://gremlin-arena.vercel.app
 Worker: https://gremlin-arena-production.up.railway.app
 Convex: https://kindred-puffin-715.convex.cloud
 
-1. Open the live URL and choose **Launch a demo raid**.
+1. Open the live URL and choose **Test my Sentry setup**, or **Watch a demo raid** for Crumb & Co.
 2. Watch the lanes move from attacking to a Sentry signal, or to a blind spot.
 3. Open the report for the detection score, Seer text when it is available, and **Fix in Sentry** on Silent Saboteur.
 
@@ -29,7 +31,11 @@ The tag index with file paths is [docs/SENTRY_COVERAGE.md](docs/SENTRY_COVERAGE.
 | Seer root cause | `convex/seer.ts` |
 | Fix in Sentry | `convex/fixes.ts` |
 | ShopBot, Commander, Copilot | `apps/worker/src/agents.ts` |
+| Setup audit and drill | `convex/audit.ts`, `convex/drill.ts` |
+| Live-fire agent | `packages/agent` |
 | Anchor Browser rage click | `apps/worker/src/anchor.ts` |
+
+The agent package is `packages/agent` (`gremlin-arena-agent`). It is not published to npm. Install it from this repo. Crumb & Co.'s worker polls the same signed command API.
 
 ## Stack
 
