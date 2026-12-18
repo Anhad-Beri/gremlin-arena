@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** grok-3-mini
 - **Started:** 2026-12-18T18:34:12Z
-- **Last updated:** 2026-12-18T19:16:00Z
+- **Last updated:** 2026-12-18T23:40:17Z
 
 ## Partner evidence
 
@@ -32,3 +32,6 @@ Deployed production. The bakery and the raid lobby are on Vercel, the worker ans
 
 ### 2026-12-18 - d7590f3
 Added a bring-your-own Sentry flow and rebuilt the live raid. A workspace can run a setup audit or a labeled drill, and the demo raid narrates arming, impact, and Sentry polls on a system map. Misses carry a verdict and a fix instead of a bare blind spot (`convex/audit.ts`, `convex/detection.ts`, `apps/web/src/App.tsx`). Convex features: schema, indexes, queries, mutations, actions, HTTP actions.
+
+### 2026-12-18 - 1f63c23
+The workspace shows the pipeline drill step list after a drill finishes. The worker image copies the agent package and starts with `pnpm --filter worker start` (`apps/web/src/App.tsx`, `worker.Dockerfile`, `railway.json`).
