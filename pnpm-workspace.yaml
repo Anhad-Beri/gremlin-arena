@@ -1,0 +1,13 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+minimumReleaseAgeExclude:
+  - "@ai-sdk/provider-utils@5.0.96"
+  - "@ai-sdk/xai@5.0.67"
+  - "@mastra/core@1.91.0"
+  - "@mastra/mcp@2.13.2"
+  - "@mastra/observability@1.25.3"
+allowBuilds:
+  '@sentry/node-cpu-profiler': true
+  esbuild: true

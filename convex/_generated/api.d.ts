@@ -1,0 +1,100 @@
+/* eslint-disable */
+/**
+ * Generated `api` utility.
+ *
+ * THIS CODE IS AUTOMATICALLY GENERATED.
+ *
+ * To regenerate, run `npx convex dev`.
+ * @module
+ */
+
+import type * as copilot from "../copilot.js";
+import type * as copilotActions from "../copilotActions.js";
+import type * as coverage from "../coverage.js";
+import type * as crons from "../crons.js";
+import type * as cronsNode from "../cronsNode.js";
+import type * as detection from "../detection.js";
+import type * as detectionMutations from "../detectionMutations.js";
+import type * as fixes from "../fixes.js";
+import type * as flags from "../flags.js";
+import type * as fulfillment from "../fulfillment.js";
+import type * as fulfillmentNode from "../fulfillmentNode.js";
+import type * as gremlinActions from "../gremlinActions.js";
+import type * as http from "../http.js";
+import type * as lib_sentry from "../lib/sentry.js";
+import type * as lib_sentryApi from "../lib/sentryApi.js";
+import type * as raidActions from "../raidActions.js";
+import type * as raids from "../raids.js";
+import type * as runState from "../runState.js";
+import type * as scoring from "../scoring.js";
+import type * as seed from "../seed.js";
+import type * as seer from "../seer.js";
+import type * as seerState from "../seerState.js";
+import type * as shop from "../shop.js";
+import type * as shopActions from "../shopActions.js";
+import type * as shopWrites from "../shopWrites.js";
+
+import type {
+  ApiFromModules,
+  FilterApi,
+  FunctionReference,
+} from "convex/server";
+
+declare const fullApi: ApiFromModules<{
+  copilot: typeof copilot;
+  copilotActions: typeof copilotActions;
+  coverage: typeof coverage;
+  crons: typeof crons;
+  cronsNode: typeof cronsNode;
+  detection: typeof detection;
+  detectionMutations: typeof detectionMutations;
+  fixes: typeof fixes;
+  flags: typeof flags;
+  fulfillment: typeof fulfillment;
+  fulfillmentNode: typeof fulfillmentNode;
+  gremlinActions: typeof gremlinActions;
+  http: typeof http;
+  "lib/sentry": typeof lib_sentry;
+  "lib/sentryApi": typeof lib_sentryApi;
+  raidActions: typeof raidActions;
+  raids: typeof raids;
+  runState: typeof runState;
+  scoring: typeof scoring;
+  seed: typeof seed;
+  seer: typeof seer;
+  seerState: typeof seerState;
+  shop: typeof shop;
+  shopActions: typeof shopActions;
+  shopWrites: typeof shopWrites;
+}>;
+
+/**
+ * A utility for referencing Convex functions in your app's public API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = api.myModule.myFunction;
+ * ```
+ */
+export declare const api: FilterApi<
+  typeof fullApi,
+  FunctionReference<any, "public">
+>;
+
+/**
+ * A utility for referencing Convex functions in your app's internal API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = internal.myModule.myFunction;
+ * ```
+ */
+export declare const internal: FilterApi<
+  typeof fullApi,
+  FunctionReference<any, "internal">
+>;
+
+export declare const components: {
+  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
+  workpool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"workpool">;
+};

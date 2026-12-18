@@ -1,0 +1,7 @@
+Set up this project for Build Break (https://buildbreak.sh) and start building Gremlin Arena.
+
+1. Read AGENTS.md, then every file in docs/context/ in order (00 to 07). docs/context/04_SENTRY_PLAN.md is the most important.
+2. The official Build Break skill is already saved in .agents/skills/buildbreak/ (with a copy in .claude/skills/buildbreak/), including SKILL.md, references/log-format.md and references/partners.md. Follow SKILL.md. This folder has no app yet, so help me start a Convex app first: propose the exact `npm create convex@latest` command (React + Vite) and wait for my OK before running it. Then reshape it into the monorepo layout in docs/context/03_ARCHITECTURE.md.
+3. Once the scaffold exists, create hackathon.md at the project root from the evidence in this repository, following the skill's log-format exactly. Show me hackathon.md when done.
+4. Then give me a plan for Phase 0 of docs/context/05_BUILD_PLAN.md and wait for my approval before writing code.
+5. Do not commit or push anything. Tell me whenever you need me to do a step from docs/context/07_MANUAL_SETUP.md.

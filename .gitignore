@@ -1,0 +1,16 @@
+node_modules
+dist
+dist-ssr
+*.local
+.env
+.env.*
+!.env.example
+.DS_Store
+.vercel
+.railway
+convex-scaffold
+coverage
+*.tsbuildinfo
+.convex
+playwright-report
+test-results
