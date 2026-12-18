@@ -71,6 +71,30 @@ export const run = mutation({
         });
       }
     }
+    const fameRaid = (await ctx.db.query("raids").withIndex("by_status", (q) => q.eq("status", "done")).collect()).find((raid) => raid.hallOfFame);
+    if (fameRaid) {
+      const existingEvents = await ctx.db.query("raidEvents").withIndex("by_raid", (q) => q.eq("raidId", fameRaid._id)).take(1);
+      if (existingEvents.length === 0) {
+        const script = [
+          ["gremlin", "arming", "Null Pixie armed a malformed cart."],
+          ["sentry", "detected", "Issue created for Null Pixie."],
+          ["gremlin", "attacking", "Molasses held pricing for 4.5s."],
+          ["sentry", "detected", "Slow span recorded for Molasses."],
+          ["gremlin", "attacking", "Prompt Injector asked ShopBot for a refund."],
+          ["sentry", "detected", "Guardrail blocked the refund tool."],
+          ["gremlin", "attacking", "Token Furnace looped the ramble tool."],
+          ["sentry", "detected", "gen_ai span recorded the token burn."],
+          ["gremlin", "attacking", "Rage Quitter clicked Apply coupon."],
+          ["sentry", "detected", "Replay captured the rage clicks."],
+          ["arena", "blind_spot", "Silent Saboteur changed the total and nobody was paged."],
+        ] as const;
+        let ts = fameRaid.createdAt;
+        for (const [actor, step, message] of script) {
+          ts += 2000;
+          await ctx.db.insert("raidEvents", { raidId: fameRaid._id, ts, actor, step, message });
+        }
+      }
+    }
     return { ok: true };
   },
 });

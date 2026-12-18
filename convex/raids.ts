@@ -8,6 +8,7 @@ const rateLimiter = new RateLimiter(components.rateLimiter, {
   raidLaunch: { kind: "fixed window", rate: 8, period: 10 * MINUTE },
   anchorSessions: { kind: "fixed window", rate: 6, period: 60 * MINUTE },
   llmCalls: { kind: "token bucket", rate: 30, period: MINUTE, capacity: 12 },
+  workspaceCalls: { kind: "fixed window", rate: 30, period: MINUTE },
 });
 
 export { rateLimiter };
@@ -41,7 +42,11 @@ export const get = query({
       .query("copilotMessages")
       .withIndex("by_raid", (q) => q.eq("raidId", args.raidId))
       .collect();
-    return { raid, runs, signals, messages };
+    const events = await ctx.db
+      .query("raidEvents")
+      .withIndex("by_raid", (q) => q.eq("raidId", args.raidId))
+      .take(200);
+    return { raid, runs, signals, messages, events };
   },
 });
 

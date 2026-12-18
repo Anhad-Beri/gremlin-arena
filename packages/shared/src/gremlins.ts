@@ -47,7 +47,7 @@ export const GREMLINS: GremlinDef[] = [
     priority: "P0",
     weight: 1,
     windowMs: 120_000,
-    detector: { kind: "span", query: "gremlin_id:G02 span.duration:>3s" },
+    detector: { kind: "span", query: "gremlin_id:G02" },
   },
   {
     id: "G03",
@@ -102,7 +102,7 @@ export const GREMLINS: GremlinDef[] = [
     priority: "P0",
     weight: 1,
     windowMs: 120_000,
-    detector: { kind: "metric", query: "shopbot.tokens" },
+    detector: { kind: "span", query: "gremlin_id:G07" },
   },
   {
     id: "G08",
@@ -266,4 +266,7 @@ export const SENTRY_FEATURES: { id: string; name: string; usedFor: string; greml
   { id: "F28", name: "Dashboards as code", usedFor: "resilience dashboard", gremlins: "all" },
   { id: "F29", name: "Ownership and suspect commits", usedFor: "routing", gremlins: "all" },
   { id: "F30", name: "Convex native Sentry integration", usedFor: "Convex function errors", gremlins: "optional" },
+  { id: "F31", name: "Setup Audit via REST API", usedFor: "grade a Sentry org without sending traffic", gremlins: "all" },
+  { id: "F32", name: "Drill client", usedFor: "synthetic events on a scoped NodeClient", gremlins: "drill" },
+  { id: "F33", name: "Agent package telemetry", usedFor: "live fire inside the user's app", gremlins: "live fire" },
 ];

@@ -31,6 +31,10 @@ export const setState = internalMutation({
     evidence: v.optional(evidenceValidator),
     fixSuggestion: v.optional(v.string()),
     fixAppliedAt: v.optional(v.number()),
+    verdict: v.optional(v.string()),
+    diagnosis: v.optional(v.string()),
+    why: v.optional(v.string()),
+    fixHow: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { runId, ...patch } = args;

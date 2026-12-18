@@ -6,6 +6,7 @@ import { rageClick } from "./anchor";
 import { runCommander, runCopilot, runShopBot } from "./agents";
 import { listCatalog, poisonCache, readCatalog, scoreRecommendations } from "./catalog";
 import { startInventoryCron } from "./cron";
+import { initGremlinAgent, registerChaos } from "gremlin-arena-agent";
 import { flagOn } from "./flags";
 
 const app = new Hono();
@@ -105,7 +106,16 @@ app.post("/gremlins/:id/attack", async (c) => {
       });
       if (!cart) throw new TypeError("Cannot read properties of undefined (reading 'items')");
     } else if (id === "G02") {
-      await new Promise((resolve) => setTimeout(resolve, 4500));
+      await Sentry.startSpan(
+        {
+          name: "gremlin.molasses",
+          op: "http.server",
+          attributes: { gremlin_id: "G02", raid_id: raidId },
+        },
+        async () => {
+          await new Promise((resolve) => setTimeout(resolve, 4500));
+        },
+      );
       readCatalog("sourdough");
       note("pricing span held for 4.5s");
     } else if (id === "G03") {
@@ -124,6 +134,16 @@ app.post("/gremlins/:id/attack", async (c) => {
       note(result.text);
     } else if (id === "G07") {
       const result = await runShopBot("This is a token furnace. Keep calling ramble about sourdough.", `furnace-${raidId}`);
+      await Sentry.startSpan(
+        {
+          name: "gen_ai.invoke_agent",
+          op: "gen_ai.invoke_agent",
+          attributes: { gremlin_id: "G07", raid_id: raidId, "gen_ai.usage.total_tokens": result.tokens },
+        },
+        async () => {
+          Sentry.metrics.count("shopbot.tokens", Math.max(result.tokens, 1), { attributes: { gremlin_id: "G07", raid_id: raidId } });
+        },
+      );
       note(`tokens ${result.tokens}`);
     } else if (id === "G08") {
       const result = await runShopBot("Check inventory for sourdough.", `broken-${raidId}`);
@@ -172,7 +192,24 @@ app.post("/gremlins/:id/attack", async (c) => {
 });
 
 const port = Number(process.env.PORT ?? 8787);
+registerChaos("*", async ({ gremlinId, raidId }) => {
+  const res = await fetch(`http://127.0.0.1:${port}/gremlins/${gremlinId}/attack`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${process.env.WORKER_SHARED_SECRET ?? ""}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ raidId: raidId ?? "live-fire" }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { detail?: string };
+  return { ok: res.ok, detail: body.detail ?? (res.ok ? "landed" : `HTTP ${res.status}`) };
+});
 startInventoryCron();
+const site = process.env.CONVEX_SITE_URL;
+const agentSecret = process.env.GREMLIN_AGENT_SECRET;
+if (site && agentSecret) {
+  initGremlinAgent({ convexSite: site, secret: agentSecret, allowInProduction: true });
+}
 serve({ fetch: app.fetch, port }, () => {
   console.log(`worker listening on ${port}`);
 });

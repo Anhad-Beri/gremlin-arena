@@ -44,6 +44,10 @@ export default defineSchema({
     evidence: v.optional(evidenceValidator),
     fixSuggestion: v.optional(v.string()),
     fixAppliedAt: v.optional(v.number()),
+    verdict: v.optional(v.string()),
+    diagnosis: v.optional(v.string()),
+    why: v.optional(v.string()),
+    fixHow: v.optional(v.string()),
   })
     .index("by_raid", ["raidId"])
     .index("by_state", ["state"]),
@@ -123,6 +127,62 @@ export default defineSchema({
     startedAt: v.optional(v.number()),
     trace: v.optional(v.object({ sentryTrace: v.optional(v.string()), baggage: v.optional(v.string()) })),
   }).index("by_status", ["status"]),
+
+  raidEvents: defineTable({
+    raidId: v.id("raids"),
+    gremlinRunId: v.optional(v.id("gremlinRuns")),
+    ts: v.number(),
+    actor: v.string(),
+    step: v.string(),
+    message: v.string(),
+    featureId: v.optional(v.string()),
+  }).index("by_raid", ["raidId", "ts"]),
+
+  workspaces: defineTable({
+    secretHash: v.string(),
+    orgSlug: v.optional(v.string()),
+    region: v.optional(v.string()),
+    tokenCipher: v.optional(v.string()),
+    writeTokenCipher: v.optional(v.string()),
+    dsnCipher: v.optional(v.string()),
+    projectSlug: v.optional(v.string()),
+    agentSecretHash: v.string(),
+    agentCipher: v.optional(v.string()),
+    killed: v.optional(v.boolean()),
+    createdAt: v.number(),
+  }).index("by_secret", ["secretHash"]),
+
+  audits: defineTable({
+    workspaceId: v.id("workspaces"),
+    status: v.string(),
+    score: v.optional(v.number()),
+    report: v.optional(v.string()),
+    shareToken: v.string(),
+    createdAt: v.number(),
+    demo: v.optional(v.boolean()),
+  })
+    .index("by_workspace", ["workspaceId"])
+    .index("by_share", ["shareToken"]),
+
+  drills: defineTable({
+    workspaceId: v.id("workspaces"),
+    status: v.string(),
+    score: v.optional(v.number()),
+    report: v.optional(v.string()),
+    drillId: v.string(),
+    createdAt: v.number(),
+    demo: v.optional(v.boolean()),
+  }).index("by_workspace", ["workspaceId"]),
+
+  agentCommands: defineTable({
+    workspaceId: v.id("workspaces"),
+    payload: v.string(),
+    signature: v.string(),
+    expiresAt: v.number(),
+    status: v.string(),
+    detail: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index("by_workspace_status", ["workspaceId", "status"]),
 
   copilotMessages: defineTable({
     raidId: v.optional(v.id("raids")),

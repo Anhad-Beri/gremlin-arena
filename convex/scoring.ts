@@ -1,4 +1,5 @@
 import { gremlinById as defById } from "../packages/shared/src/gremlins";
+import { outcomeForVerdict } from "../packages/shared/src/fixes";
 import { detectionScore } from "../packages/shared/src/score";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -19,6 +20,7 @@ export const finalize = internalMutation({
       return {
         weight: def.weight,
         detected: run.state === "detected",
+        outcome: outcomeForVerdict(run.verdict, run.state === "detected"),
         ttdMs: run.ttdMs,
         windowMs: def.windowMs,
         evidence: {

@@ -26,6 +26,13 @@ export const execute = internalAction({
     const def = gremlinById(args.gremlinId);
     const launchedAt = Date.now();
     await ctx.runMutation(internal.runState.setState, { runId: args.runId, state: "attacking", launchedAt });
+    await ctx.runMutation(internal.events.append, {
+      raidId: args.raidId,
+      gremlinRunId: args.runId,
+      actor: "gremlin",
+      step: "arming",
+      message: `${def.name} arming against ${def.attack}`,
+    });
     const chaosKey = CHAOS[args.gremlinId];
     if (chaosKey) {
       await ctx.runMutation(internal.flags.setChaos, {
@@ -53,11 +60,19 @@ export const execute = internalAction({
           });
           const body = (await res.json().catch(() => ({}))) as { landedAt?: number; logs?: string[]; detail?: string };
           const landedAt = body.landedAt ?? Date.now();
+          const detail = body.detail ?? (res.ok ? "Attack landed" : `Worker HTTP ${res.status}`);
           await ctx.runMutation(internal.runState.setState, {
             runId: args.runId,
             state: "landed",
             landedAt,
-            evidence: { logLines: body.logs, detail: body.detail ?? (res.ok ? "Attack landed" : `Worker HTTP ${res.status}`) },
+            evidence: { logLines: body.logs, detail },
+          });
+          await ctx.runMutation(internal.events.append, {
+            raidId: args.raidId,
+            gremlinRunId: args.runId,
+            actor: "gremlin",
+            step: "impact",
+            message: `${args.gremlinId} landed: ${detail}`,
           });
           // SENTRY:F09-logs SENTRY:F10-metrics
           Sentry.logger.info(Sentry.logger.fmt`Gremlin ${args.gremlinId} landed on worker`, {

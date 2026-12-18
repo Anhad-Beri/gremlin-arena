@@ -90,4 +90,40 @@ http.route({
   }),
 });
 
+async function sha256(value: string) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(buf)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+http.route({
+  path: "/agent/poll",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    // SENTRY:F33-agent-telemetry
+    const body = (await request.json().catch(() => ({}))) as { secret?: string };
+    if (!body.secret) return new Response("missing secret", { status: 401 });
+    const workspace = await ctx.runQuery(internal.workspaces.byHash, { secretHash: await sha256(body.secret) });
+    if (!workspace) return new Response("unknown workspace", { status: 401 });
+    const commands = await ctx.runMutation(internal.workspaces.claim, { workspaceId: workspace._id });
+    return Response.json({ commands, killed: Boolean(workspace.killed) });
+  }),
+});
+
+http.route({
+  path: "/agent/result",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const body = (await request.json().catch(() => ({}))) as { secret?: string; commandId?: string; ok?: boolean; detail?: string };
+    if (!body.secret || !body.commandId) return new Response("missing fields", { status: 400 });
+    const workspace = await ctx.runQuery(internal.workspaces.byHash, { secretHash: await sha256(body.secret) });
+    if (!workspace) return new Response("unknown workspace", { status: 401 });
+    await ctx.runMutation(internal.workspaces.finish, {
+      commandId: body.commandId as never,
+      ok: Boolean(body.ok),
+      detail: body.detail ?? "",
+    });
+    return Response.json({ ok: true });
+  }),
+});
+
 export default http;
