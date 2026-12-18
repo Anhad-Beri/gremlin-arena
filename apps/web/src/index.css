@@ -2,37 +2,89 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  :root {
-    --background: 249 33% 12%;
-    --foreground: 40 30% 96%;
-    --card: 252 32% 18%;
-    --card-foreground: 40 30% 96%;
-    --popover: 252 32% 16%;
-    --popover-foreground: 40 30% 96%;
-    --primary: 251 48% 58%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 252 24% 24%;
-    --secondary-foreground: 40 30% 96%;
-    --muted: 252 18% 22%;
-    --muted-foreground: 40 10% 75%;
-    --accent: 152 62% 45%;
-    --accent-foreground: 160 40% 8%;
-    --destructive: 348 100% 68%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 252 18% 28%;
-    --input: 252 18% 28%;
-    --ring: 251 48% 58%;
-    --radius: 0.7rem;
-  }
+:root {
+  --bg: #0a0a0d;
+  --surface: #121218;
+  --surface-2: #1a1a22;
+  --line: rgba(255, 255, 255, 0.07);
+  --text: #ededf2;
+  --muted: #8e8ea0;
+  --accent: #7c5cff;
+  --amber: #ffb224;
+  --lime: #b4f05a;
+  --red: #ff5a5a;
+  --cyan: #46c8f0;
+  --background: 240 6% 4%;
+  --foreground: 240 10% 94%;
+  --card: 240 8% 8%;
+  --card-foreground: 240 10% 94%;
+  --popover: 240 8% 8%;
+  --popover-foreground: 240 10% 94%;
+  --primary: 252 100% 68%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 240 6% 12%;
+  --secondary-foreground: 240 10% 94%;
+  --muted: 240 4% 16%;
+  --muted-foreground: 240 6% 59%;
+  --accent: 252 100% 68%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 100% 68%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 240 6% 16%;
+  --input: 240 6% 16%;
+  --ring: 252 100% 68%;
+  --radius: 8px;
+  color-scheme: dark;
+}
 
-  * {
-    @apply border-border;
-  }
+html.light {
+  --bg: #f6f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --line: rgba(10, 10, 13, 0.08);
+  --text: #121218;
+  --muted: #5c5c6e;
+  --background: 240 10% 97%;
+  --foreground: 240 8% 8%;
+  --card: 0 0% 100%;
+  --card-foreground: 240 8% 8%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 240 8% 8%;
+  --secondary: 240 10% 94%;
+  --secondary-foreground: 240 8% 8%;
+  --muted: 240 10% 94%;
+  --muted-foreground: 240 4% 40%;
+  --border: 240 8% 88%;
+  --input: 240 8% 88%;
+  color-scheme: light;
+}
 
-  body {
-    @apply bg-background text-foreground antialiased;
-    background-image: radial-gradient(circle at top, rgba(108, 95, 199, 0.18), transparent 42%);
-    min-height: 100vh;
-  }
+* { border-color: var(--line); }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Geist", "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.mono, .font-mono { font-family: "Geist Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+button, a, input, textarea { font: inherit; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.hairline { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; }
+
+.pulse-node { animation: pulse 1.2s ease-out infinite; }
+.packet { offset-path: path("M 40 40 L 160 40"); animation: travel 1.6s linear infinite; }
+
+@keyframes pulse { 50% { opacity: 0.45; } }
+@keyframes travel { to { offset-distance: 100%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-node, .packet { animation: none; }
 }

@@ -1,9 +1,12 @@
+import "geist/dist/css/sans.css";
+import "geist/dist/css/mono.css";
 import "./sentry";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
 import { BrowserRouter } from "react-router";
 import * as Sentry from "@sentry/react";
+import { Toaster } from "sonner";
 import App from "./App";
 import "./index.css";
 
@@ -25,6 +28,7 @@ ReactDOM.createRoot(root, {
         <BrowserRouter>
           <Sentry.ErrorBoundary fallback={<p className="p-8">A gremlin got the page. Reload to continue.</p>}>
             <App />
+            <Toaster theme="dark" />
           </Sentry.ErrorBoundary>
         </BrowserRouter>
       </ConvexProvider>

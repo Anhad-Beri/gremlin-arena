@@ -3,6 +3,7 @@ import React from "react";
 import { createRoutesFromChildren, matchRoutes, useLocation, useNavigationType } from "react-router";
 import { scrubValue } from "@gremlin/shared";
 
+const raidVisit = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("raid");
 const worker = import.meta.env.VITE_WORKER_URL || "http://localhost:8787";
 const convexUrl = import.meta.env.VITE_CONVEX_URL || "";
 const site = import.meta.env.VITE_CONVEX_SITE_URL || convexUrl.replace(".convex.cloud", ".convex.site");
@@ -19,7 +20,7 @@ Sentry.init({
     return 0.3;
   },
   tracePropagationTargets: [worker, /\.convex\.(cloud|site)/, /^\//],
-  replaysSessionSampleRate: 0.2,
+  replaysSessionSampleRate: raidVisit ? 1 : 0.2,
   replaysOnErrorSampleRate: 1,
   integrations: [
     Sentry.reactRouterV7BrowserTracingIntegration({
@@ -50,10 +51,20 @@ Sentry.init({
   },
 });
 
+if (raidVisit && typeof window !== "undefined") {
+  const raid = new URLSearchParams(window.location.search).get("raid");
+  if (raid) {
+    Sentry.setTag("raid_id", raid);
+    Sentry.setTag("gremlin_id", "G09");
+  }
+}
+
 export function forceReplay() {
   const replay = Sentry.getClient()?.getIntegrationByName?.("Replay") as { start?: () => void } | undefined;
   replay?.start?.();
 }
+
+if (raidVisit) forceReplay();
 
 export function setCheckoutFlag(buggy: boolean) {
   const flags = Sentry.getClient()?.getIntegrationByName?.("FeatureFlags") as { addFeatureFlag?: (name: string, value: boolean) => void } | undefined;
