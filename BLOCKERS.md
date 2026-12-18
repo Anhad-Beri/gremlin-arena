@@ -1,0 +1,51 @@
+# Blockers
+
+The app builds and runs without these. Each one needs a click in a dashboard or a public URL that did not exist yet.
+
+## 1. Sentry internal integration (webhook)
+
+Dev Convex site (webhook target until prod is deployed):
+
+`https://calm-schnauzer-205.convex.site/sentry/webhook`
+
+After the production Convex deploy, use the **prod** `*.convex.site` URL instead. The exact prod URL is printed at the end of the deploy and should replace this line.
+
+In Sentry (org `anhad-beri`):
+
+1. Settings → Developer Settings → Custom Integrations → New Internal Integration.
+2. Name: `Gremlin Arena Detector`.
+3. Webhook URL: the Convex site URL above, path `/sentry/webhook`.
+4. Alert Rule Action: ON.
+5. Webhooks: issue, error, comment, seer. Enable every seer event that is offered (`root_cause_started`, `root_cause_completed`, `solution_completed`, `coding_completed`, `pr_created`, `stopped`).
+6. Permissions: Issue & Event Read & Write, Project Read.
+7. Copy the client secret and run this yourself (do not paste it into chat):
+
+```bash
+npx convex env set SENTRY_WEBHOOK_SECRET <client secret>
+```
+
+Until that secret is set, `POST /sentry/webhook` returns 503. Detection still polls the REST API with `SENTRY_AUTH_TOKEN`.
+
+## 2. CSP report URI
+
+`apps/web/vercel.json` sends reports to a placeholder endpoint. In the `gremlin-web` project, open Project Settings → Security Headers, copy the report URI, and replace the `Reporting-Endpoints` value. Add the same URI as a `report-uri` directive on the Content-Security-Policy header.
+
+## 3. GitHub connection for Seer
+
+Connect the Sentry org to the public GitHub repo and set code mappings for `apps/web/src`, `apps/worker/src`, and `convex/`. Seer root cause still runs without this. Suspect commits and stack-trace links need it. Do not turn on Seer AI Code Review (deprecated).
+
+## 4. Anchor Browser against localhost
+
+Anchor sessions are created only when `WEB_URL` is a public https URL. A cloud browser cannot open `localhost`. After Vercel is live, set `WEB_URL` on the worker to that origin.
+
+## 5. Convex Pro (F30)
+
+The native Convex → Sentry exception integration needs Convex Pro. Ask in the Convex Discord `#hackathon` channel if Build Break includes Pro. If you get it, paste the `gremlin-convex` DSN into Deployment Settings → Integrations.
+
+## 6. Uptime monitor (G13)
+
+`sentry/uptime.json` is posted by `pnpm sentry:provision`. If Sentry returns 404 for `/api/0/organizations/anhad-beri/uptime/`, create the monitor in the UI for the worker `/healthz` URL and save a screenshot.
+
+## 7. Evidence screenshots
+
+Capture the files listed at the end of `docs/context/04_SENTRY_PLAN.md` into `docs/sentry-evidence/`.

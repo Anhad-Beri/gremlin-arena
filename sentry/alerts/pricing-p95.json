@@ -1,0 +1,10 @@
+{
+  "name": "Gremlin Arena pricing p95",
+  "dataset": "events",
+  "aggregate": "p95(span.duration)",
+  "query": "gremlin_id:G02",
+  "timeWindow": 5,
+  "thresholdType": 0,
+  "projects": ["gremlin-worker"],
+  "triggers": [{ "label": "critical", "alertThreshold": 3000, "actions": [] }]
+}

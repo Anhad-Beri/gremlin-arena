@@ -1,0 +1,10 @@
+{
+  "name": "Gremlin Arena checkout.total_mismatch",
+  "dataset": "events",
+  "aggregate": "count()",
+  "query": "checkout.total_mismatch",
+  "timeWindow": 5,
+  "thresholdType": 0,
+  "projects": ["gremlin-worker"],
+  "triggers": [{ "label": "critical", "alertThreshold": 0, "actions": [] }]
+}

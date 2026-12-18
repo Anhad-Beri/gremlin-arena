@@ -1,0 +1,4 @@
+tags.gremlin_id:G06 #security-team
+path:apps/worker/src/agents/* #ai-team
+path:apps/web/src/* #web-team
+path:convex/* #platform-team

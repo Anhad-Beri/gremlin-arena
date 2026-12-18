@@ -1,0 +1,9 @@
+{
+  "title": "Gremlin Arena Resilience",
+  "widgets": [
+    { "title": "Detections by gremlin", "query": "gremlin.attack" },
+    { "title": "TTD", "query": "detection.ttd_ms" },
+    { "title": "AI tokens", "query": "shopbot.tokens" },
+    { "title": "Cache misses", "query": "catalog.cache.miss" }
+  ]
+}

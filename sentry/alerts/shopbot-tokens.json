@@ -1,0 +1,10 @@
+{
+  "name": "Gremlin Arena shopbot.tokens",
+  "dataset": "events",
+  "aggregate": "count()",
+  "query": "shopbot.tokens",
+  "timeWindow": 1,
+  "thresholdType": 0,
+  "projects": ["gremlin-worker"],
+  "triggers": [{ "label": "critical", "alertThreshold": 1, "actions": [] }]
+}

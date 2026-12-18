@@ -1,0 +1,6 @@
+{
+  "name": "gremlin-worker healthz",
+  "url": "https://WORKER_HOST/healthz",
+  "interval": "60",
+  "timeout": 10
+}

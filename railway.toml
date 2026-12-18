@@ -1,0 +1,8 @@
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+startCommand = "pnpm --filter worker start"
+healthcheckPath = "/healthz"
+healthcheckTimeout = 30

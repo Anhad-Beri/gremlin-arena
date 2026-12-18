@@ -1,0 +1,5 @@
+{
+  "scrubIpAddresses": true,
+  "sensitiveFields": ["card", "email", "token", "authorization", "password"],
+  "safeFields": ["gremlin_id", "raid_id"]
+}

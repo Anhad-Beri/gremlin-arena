@@ -1,0 +1,20 @@
+name: scheduled-raid
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  raid:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run a standard raid inside a Sentry cron monitor
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          CONVEX_URL: ${{ secrets.CONVEX_URL }}
+        run: npx sentry@latest monitors run scheduled-raid -- node scripts/run-raid.mjs
