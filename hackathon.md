@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** grok-3-mini
 - **Started:** 2026-12-18T18:34:12Z
-- **Last updated:** 2026-12-18T23:40:17Z
+- **Last updated:** 2026-12-19T00:28:00Z
 
 ## Partner evidence
 
@@ -35,3 +35,9 @@ Added a bring-your-own Sentry flow and rebuilt the live raid. A workspace can ru
 
 ### 2026-12-18 - 1f63c23
 The workspace shows the pipeline drill step list after a drill finishes. The worker image copies the agent package and starts with `pnpm --filter worker start` (`apps/web/src/App.tsx`, `worker.Dockerfile`, `railway.json`).
+
+### 2026-12-19 - 0c2772d
+The Sentry tunnel now answers the browser preflight, and the live site delivered an error, spans, and a replay to `gremlin-web`. Monitor creation uses the detectors API. Audit and drill results no longer mark a check passed without a read-back (`convex/http.ts`, `convex/fixes.ts`, `convex/audit.ts`, `convex/drill.ts`).
+
+### 2026-12-19 - bf7e973
+The landing page offers the demo org with no token, the nav points at the demo raid, and coverage says Verified live only after a Sentry read (`apps/web/src/App.tsx`, `convex/coverageLive.ts`).
