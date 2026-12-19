@@ -32,6 +32,8 @@ Sentry.init({
     Sentry.mastraIntegration(),
     Sentry.nodeCronIntegration(),
     nodeProfilingIntegration(),
+    // SENTRY:F13-flags
+    Sentry.featureFlagsIntegration(),
   ],
   tracesSampler: (ctx) => {
     const name = ctx.name ?? "";

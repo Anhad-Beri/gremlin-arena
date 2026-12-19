@@ -26,6 +26,11 @@ export type GremlinDef = {
 
 const MIN = 60_000;
 
+// These attacks happen in a visitor's browser. Until an open raid page runs one, there is nothing for Sentry to catch.
+export const BROWSER_GREMLINS = ["G10", "G17", "G18"];
+export const BROWSER_WAIT = "Waiting for an open raid page to run this attack";
+export const BROWSER_RAN = "An open raid page ran this attack";
+
 // Span-based gremlins get 4 minutes: Sentry indexed their spans in anything from 27 to 126 seconds on the demo org.
 export const GREMLINS: GremlinDef[] = [
   {
@@ -54,22 +59,22 @@ export const GREMLINS: GremlinDef[] = [
     id: "G03",
     name: "Echo Chamber",
     attack: "Fetches each product price one by one",
-    signal: "N+1 API Call performance issue",
-    features: ["F04"],
+    signal: "A dozen identical price calls under one span",
+    features: ["F03"],
     priority: "P1",
     weight: 1,
-    windowMs: 120_000,
-    detector: { kind: "issue", query: "N+1 gremlin_id:G03" },
+    windowMs: 4 * MIN,
+    detector: { kind: "span", query: "gremlin_id:G03" },
   },
   {
     id: "G04",
     name: "Cache Goblin",
     attack: "Poisons the catalog cache",
-    signal: "Cache hit rate drop",
+    signal: "Cache misses counted in a metric",
     features: ["F05", "F10"],
     priority: "P1",
     weight: 1,
-    windowMs: 120_000,
+    windowMs: 4 * MIN,
     detector: { kind: "metric", query: "catalog.cache.miss" },
   },
   {
@@ -80,8 +85,8 @@ export const GREMLINS: GremlinDef[] = [
     features: ["F06"],
     priority: "P1",
     weight: 1,
-    windowMs: 120_000,
-    detector: { kind: "span", query: "gremlin_id:G05 messaging.destination.name:fulfillment" },
+    windowMs: 4 * MIN,
+    detector: { kind: "span", query: "gremlin_id:G05 span.op:queue.process messaging.message.receive.latency:>3000" },
   },
   {
     id: "G06",
@@ -135,8 +140,8 @@ export const GREMLINS: GremlinDef[] = [
     features: ["F19", "F09"],
     priority: "P1",
     weight: 1,
-    windowMs: 120_000,
-    detector: { kind: "csp", query: "gremlin_id:G10" },
+    windowMs: 4 * MIN,
+    detector: { kind: "csp", query: "event.type:csp" },
   },
   {
     id: "G11",
@@ -157,7 +162,7 @@ export const GREMLINS: GremlinDef[] = [
     features: ["F14"],
     priority: "P1",
     weight: 1,
-    windowMs: 5 * MIN,
+    windowMs: 8 * MIN,
     detector: { kind: "cron", query: "inventory-sync" },
   },
   {
@@ -180,7 +185,7 @@ export const GREMLINS: GremlinDef[] = [
     priority: "P1",
     weight: 1,
     windowMs: 120_000,
-    detector: { kind: "issue", query: "gremlin_id:G14" },
+    detector: { kind: "issue", query: "gremlin_id:G14 flags[\"new-checkout\"]:true" },
   },
   {
     id: "G15",
@@ -190,8 +195,8 @@ export const GREMLINS: GremlinDef[] = [
     features: ["F11"],
     priority: "P1",
     weight: 1,
-    windowMs: 120_000,
-    detector: { kind: "profile", query: "gremlin_id:G15" },
+    windowMs: 4 * MIN,
+    detector: { kind: "profile", query: "gremlin_id:G15 has:profiler.id" },
   },
   {
     id: "G16",
@@ -213,7 +218,7 @@ export const GREMLINS: GremlinDef[] = [
     priority: "P2",
     weight: 1,
     windowMs: 120_000,
-    detector: { kind: "issue", query: "gremlin_id:G17" },
+    detector: { kind: "issue", query: "gremlin_id:G17 project:gremlin-web" },
   },
   {
     id: "G18",
@@ -246,8 +251,8 @@ export function gremlinById(id: string): GremlinDef {
 export const SENTRY_FEATURES: { id: string; name: string; usedFor: string; gremlins: string }[] = [
   { id: "F01", name: "Issues, tags, context, fingerprints", usedFor: "baseline detection", gremlins: "G01 G06 G08 G14" },
   { id: "F02", name: "React error handling", usedFor: "resilient victim UI", gremlins: "G01" },
-  { id: "F03", name: "Distributed tracing (browser to Convex to worker to LLM)", usedFor: "locate the slow hop", gremlins: "G02" },
-  { id: "F04", name: "Performance issues and Web Vitals", usedFor: "N+1 and slow HTTP", gremlins: "G02 G03" },
+  { id: "F03", name: "Distributed tracing (browser to Convex to worker to LLM)", usedFor: "locate the slow hop", gremlins: "G02 G03" },
+  { id: "F04", name: "Performance issues and Web Vitals", usedFor: "slow pages", gremlins: "G02" },
   { id: "F05", name: "Caches insight", usedFor: "cache sabotage", gremlins: "G04" },
   { id: "F06", name: "Queues insight", usedFor: "queue flood", gremlins: "G05" },
   { id: "F07", name: "AI Agent Tracing and Conversations", usedFor: "agent attacks", gremlins: "G06 G07 G08" },
@@ -268,7 +273,7 @@ export const SENTRY_FEATURES: { id: string; name: string; usedFor: string; greml
   { id: "F22", name: "Attachments", usedFor: "raid manifests", gremlins: "G01" },
   { id: "F23", name: "Integration Platform webhooks", usedFor: "real-time push detection", gremlins: "all" },
   { id: "F24", name: "REST API", usedFor: "pull detection", gremlins: "all" },
-  { id: "F25", name: "Seer", usedFor: "root cause", gremlins: "G01 G06 G08 G14" },
+  { id: "F25", name: "Seer", usedFor: "root cause", gremlins: "G01 G08 G14" },
   { id: "F26", name: "Sentry MCP", usedFor: "Incident Copilot", gremlins: "all" },
   { id: "F27", name: "Sentry CLI", usedFor: "dev loop and CI", gremlins: "n/a" },
   { id: "F28", name: "Dashboards as code", usedFor: "resilience dashboard", gremlins: "all" },

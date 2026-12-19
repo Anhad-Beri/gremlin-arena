@@ -61,6 +61,10 @@ export const execute = internalAction({
             body: JSON.stringify({ raidId: args.raidId, gremlinId: args.gremlinId }),
           });
           const body = (await res.json().catch(() => ({}))) as { landedAt?: number; logs?: string[]; detail?: string };
+          if (args.gremlinId === "G05") {
+            const trace = outgoingTraceHeaders();
+            await ctx.runMutation(internal.fulfillment.flood, { raidId: args.raidId, trace: { sentryTrace: trace["sentry-trace"], baggage: trace.baggage } });
+          }
           const landedAt = body.landedAt ?? Date.now();
           const detail = body.detail ?? (res.ok ? "Attack landed" : `Worker HTTP ${res.status}`);
           await ctx.runMutation(internal.runState.setState, {

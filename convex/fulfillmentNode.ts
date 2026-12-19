@@ -26,6 +26,7 @@ export const process = internalAction({
               "messaging.message.id": args.jobId,
               "messaging.message.receive.latency": receiveLatency,
               "messaging.message.retry.count": 0,
+              ...(job.raidId ? { raid_id: job.raidId, gremlin_id: "G05" } : {}),
             },
           },
           async () => {

@@ -12,6 +12,8 @@ export const record = internalMutation({
     resource: v.optional(v.string()),
     requestId: v.optional(v.string()),
     raw: v.optional(v.string()),
+    // Comes from an event tag, so it may not be a real raid id.
+    raidTag: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     if (args.requestId) {
@@ -24,7 +26,7 @@ export const record = internalMutation({
     return await ctx.db.insert("sentrySignals", {
       source: args.source ?? "poll",
       resource: args.resource ?? "poll",
-      raidId: args.raidId,
+      raidId: args.raidId ?? (args.raidTag ? ctx.db.normalizeId("raids", args.raidTag) ?? undefined : undefined),
       gremlinId: args.gremlinId,
       summary: args.summary.slice(0, 300),
       sentryIssueId: args.sentryIssueId,

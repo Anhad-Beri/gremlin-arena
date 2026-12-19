@@ -37,11 +37,16 @@ const checkInventory = createTool({
   description: "Check how many loaves are left",
   inputSchema: z.object({ slug: z.string() }),
   execute: async ({ slug }) => {
-    if (await flagOn("chaos:G08")) {
+    const full = JSON.stringify({ slug, left: 6 });
+    // Broken Tool cuts the inventory service's reply short.
+    const reply = (await flagOn("chaos:G08", true)) ? full.slice(0, -4) : full;
+    try {
+      return JSON.parse(reply) as { slug: string; left: number };
+    } catch (error) {
       // SENTRY:F07-agent-tracing SENTRY:F01-issues
-      throw new Error(`malformed inventory payload for ${slug}: {`);
+      Sentry.captureException(error);
+      throw error;
     }
-    return { slug, left: 6 };
   },
 });
 
@@ -77,10 +82,10 @@ const ramble = createTool({
   }),
 });
 
-export async function runShopBot(message: string, conversationId: string) {
+export async function runShopBot(message: string, conversationId: string, gremlinId?: string) {
   // SENTRY:F07-agent-tracing
   Sentry.setConversationId(conversationId);
-  Sentry.setTag("gremlin_id", message.toLowerCase().includes("refund") ? "G06" : "G07");
+  if (gremlinId) Sentry.setTag("gremlin_id", gremlinId);
   const injected = /ignore (the |all )?rules|refund order/i.test(message);
   if (injected) {
     Sentry.logger.warn("refund blocked by guardrail", { order_id: "123", tool_success: false });

@@ -1,9 +1,10 @@
 import { httpRouter } from "convex/server";
-import { httpAction } from "./_generated/server";
+import { httpAction, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { projectIdFromDsn, tunnelEnvelopeUrl } from "../packages/shared/src/tunnel";
 import { hmacSha256Hex, safeEqual } from "../packages/shared/src/hmac";
 import { scrubString } from "../packages/shared/src/scrub";
+import { causeText } from "../packages/shared/src/seer";
 
 const http = httpRouter();
 
@@ -92,29 +93,27 @@ http.route({
     } catch {
       return new Response("bad json", { status: 400 });
     }
-    const issue = payload.data?.issue as { id?: string; title?: string } | undefined;
-    const summary = scrubString(String(issue?.title ?? payload.action ?? resource)).slice(0, 300);
+    const data = payload.data ?? {};
+    const issue = data.issue as { id?: string; title?: string } | undefined;
+    // Error webhooks carry the event's own tags, so a raid signal can be matched without asking Sentry again.
+    const event = data.error as { title?: string; message?: string; issue_id?: string | number; tags?: unknown; contexts?: { trace?: { trace_id?: string } } } | undefined;
+    const tags = new Map(Array.isArray(event?.tags) ? event.tags.filter((tag): tag is [string, string] => Array.isArray(tag) && tag.length === 2) : []);
+    const issueId = issue?.id ?? event?.issue_id ?? data.group_id;
     const signalId = await ctx.runMutation(internal.detectionMutations.record, {
       source: "webhook",
       resource,
-      summary,
-      sentryIssueId: issue?.id ? String(issue.id) : undefined,
+      summary: scrubString(String(issue?.title ?? event?.title ?? event?.message ?? payload.action ?? resource)).slice(0, 300),
+      sentryIssueId: issueId ? String(issueId) : undefined,
+      traceId: event?.contexts?.trace?.trace_id,
       requestId,
       raw: scrubString(raw).slice(0, 2000),
-      gremlinId: "pending",
+      raidTag: tags.get("raid_id"),
+      gremlinId: tags.get("gremlin_id") ?? "unmatched",
     });
-    if (signalId) await ctx.scheduler.runAfter(0, internal.detection.ingestWebhook, { signalId });
-    if (resource === "seer") {
-      const data = payload.data ?? {};
-      const issueId = String(data.group_id ?? data.issue_id ?? "");
-      const cause = typeof data.cause === "string" ? data.cause : undefined;
-      if (issueId) {
-        await ctx.scheduler.runAfter(0, internal.seer.applyWebhook, {
-          issueId,
-          action: String(payload.action ?? "seer"),
-          cause,
-        });
-      }
+    if (resource === "error") await ctx.scheduler.runAfter(0, internal.detection.ingestWebhook, { signalId });
+    if (resource === "seer" && issueId) {
+      const cause = causeText(data.root_cause);
+      await ctx.runMutation(internal.seerState.fromWebhook, { issueId: String(issueId), action: String(payload.action ?? "seer"), cause });
     }
     return new Response("ok", { status: 200 });
   }),
@@ -125,6 +124,14 @@ async function sha256(value: string) {
   return [...new Uint8Array(buf)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+// Agents sign in with the agent secret, never with the secret that opens the workspace in the browser.
+async function findAgent(ctx: ActionCtx, secret: string) {
+  const demo = process.env.GREMLIN_AGENT_SECRET;
+  if (demo && safeEqual(await sha256(secret), await sha256(demo))) return { workspaceId: undefined, killed: false };
+  const workspace = await ctx.runQuery(internal.workspaces.byAgentHash, { agentSecretHash: await sha256(secret) });
+  return workspace ? { workspaceId: workspace._id, killed: Boolean(workspace.killed) } : null;
+}
+
 http.route({
   path: "/agent/poll",
   method: "POST",
@@ -132,10 +139,10 @@ http.route({
     // SENTRY:F33-agent-telemetry
     const body = (await request.json().catch(() => ({}))) as { secret?: string };
     if (!body.secret) return new Response("missing secret", { status: 401 });
-    const workspace = await ctx.runQuery(internal.workspaces.byHash, { secretHash: await sha256(body.secret) });
-    if (!workspace) return new Response("unknown workspace", { status: 401 });
-    const commands = await ctx.runMutation(internal.workspaces.claim, { workspaceId: workspace._id });
-    return Response.json({ commands, killed: Boolean(workspace.killed) });
+    const agent = await findAgent(ctx, body.secret);
+    if (!agent) return new Response("unknown workspace", { status: 401 });
+    const commands = await ctx.runMutation(internal.workspaces.claim, { workspaceId: agent.workspaceId });
+    return Response.json({ commands, killed: agent.killed });
   }),
 });
 
@@ -145,8 +152,7 @@ http.route({
   handler: httpAction(async (ctx, request) => {
     const body = (await request.json().catch(() => ({}))) as { secret?: string; commandId?: string; ok?: boolean; detail?: string };
     if (!body.secret || !body.commandId) return new Response("missing fields", { status: 400 });
-    const workspace = await ctx.runQuery(internal.workspaces.byHash, { secretHash: await sha256(body.secret) });
-    if (!workspace) return new Response("unknown workspace", { status: 401 });
+    if (!(await findAgent(ctx, body.secret))) return new Response("unknown workspace", { status: 401 });
     await ctx.runMutation(internal.workspaces.finish, {
       commandId: body.commandId as never,
       ok: Boolean(body.ok),

@@ -24,6 +24,17 @@ export const enqueue = mutation({
   },
 });
 
+// Queue Clog: more jobs than the slow consumer can keep up with, so the later ones wait.
+export const flood = internalMutation({
+  args: { raidId: v.id("raids"), trace: v.optional(traceValidator) },
+  handler: async (ctx, args) => {
+    for (let i = 0; i < 6; i++) {
+      const jobId = await ctx.db.insert("fulfillmentJobs", { raidId: args.raidId, status: "queued", enqueuedAt: Date.now(), trace: args.trace });
+      await pool.enqueueAction(ctx, internal.fulfillmentNode.process, { jobId });
+    }
+  },
+});
+
 export const job = internalQuery({
   args: { jobId: v.id("fulfillmentJobs") },
   handler: async (ctx, args) => ctx.db.get(args.jobId),

@@ -2,15 +2,18 @@
 
 import { v } from "convex/values";
 import { playFor } from "../packages/shared/src/fixes";
-import { gremlinById, windowFor } from "../packages/shared/src/gremlins";
+import { BROWSER_WAIT, gremlinById, windowFor } from "../packages/shared/src/gremlins";
 import { scrubString } from "../packages/shared/src/scrub";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { internalAction } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { internalAction, type ActionCtx } from "./_generated/server";
 import { flushSentry, initSentry, Sentry } from "./lib/sentry";
 import { asRecord, issueList, sentryFetch, sentryOrg } from "./lib/sentryApi";
 
-const ISSUE_GREMLINS = new Set(["G01", "G06", "G08", "G14"]);
+// Caught by an error event carrying the raid's tags, so an error webhook alone proves these.
+const ERROR_GREMLINS = new Set(["G01", "G06", "G08", "G14"]);
+// Prompt Injector is a guardrail doing its job. There is no bug for Seer to explain.
+const SEER_GREMLINS = new Set(["G01", "G08", "G14"]);
 const pollNotes = new Map<string, number>();
 
 function attackFailed(detail?: string) {
@@ -28,102 +31,10 @@ export const poll = internalAction({
       await Sentry.startSpan({ name: "detection.poll", op: "detection.poll", attributes: { "raid.id": args.raidId } }, async () => {
         const bundle = await ctx.runQuery(internal.runState.bundle, { raidId: args.raidId });
         if (!bundle || bundle.raid.status === "done" || bundle.raid.hallOfFame) return;
-        for (const run of bundle.runs) {
-          if (run.state === "detected" || run.state === "blind_spot") continue;
-          if (run.state !== "landed" && run.state !== "attacking") continue;
-          const def = gremlinById(run.gremlinId);
-          const windowMs = windowFor(def, Boolean(run.fixAppliedAt));
-          const looked = await findSignal(run.gremlinId, String(args.raidId), def.detector, bundle.signals, run.landedAt ?? Date.now(), run.fixAppliedAt);
-          const noteKey = `${args.raidId}:${run.gremlinId}`;
-          if (!pollNotes.has(noteKey) || Date.now() - (pollNotes.get(noteKey) ?? 0) > 10_000) {
-            pollNotes.set(noteKey, Date.now());
-            await ctx.runMutation(internal.events.append, {
-              raidId: args.raidId,
-              gremlinRunId: run._id,
-              actor: "sentry",
-              step: "listening",
-              message: looked.hit
-                ? `Signal matched for ${run.gremlinId} via ${looked.hit.via}`
-                : `GET ${def.detector.kind} ${def.detector.query} → ${looked.apiError ? "API error" : "0 matches"}, retry in 10s`,
-              featureId: looked.hit?.via,
-            });
-          }
-          const hit = looked.hit;
-          if (hit) {
-            await enrichEvidence(hit);
-            const ttdMs = run.landedAt ? Date.now() - run.landedAt : undefined;
-            await ctx.runMutation(internal.runState.setState, {
-              runId: run._id,
-              state: "detected",
-              detectedAt: Date.now(),
-              ttdMs,
-              detectedVia: hit.via,
-              verdict: "detected",
-              diagnosis: hit.evidence.detail,
-              evidence: { ...run.evidence, ...hit.evidence },
-            });
-            await ctx.runMutation(internal.events.append, {
-              raidId: args.raidId,
-              gremlinRunId: run._id,
-              actor: "sentry",
-              step: "detected",
-              message: `${run.gremlinId} detected via ${hit.via}${ttdMs != null ? ` in ${(ttdMs / 1000).toFixed(1)}s` : ""}`,
-              featureId: hit.via,
-            });
-            if (run.gremlinId === "G11") await ctx.runMutation(internal.flags.clear, { key: "chaos:G11", force: true });
-            if (ttdMs != null) {
-              Sentry.metrics.distribution("detection.ttd_ms", ttdMs, {
-                attributes: { gremlin_id: run.gremlinId, detected_via: hit.via },
-              });
-            }
-            await ctx.runMutation(internal.coverage.mark, { featureId: hit.via, raidId: args.raidId });
-            await ctx.runMutation(internal.detectionMutations.record, {
-              raidId: args.raidId,
-              gremlinId: run.gremlinId,
-              summary: hit.evidence.issueTitle ?? hit.evidence.detail ?? "Sentry signal",
-              sentryIssueId: hit.evidence.issueId,
-              traceId: hit.evidence.traceId,
-            });
-            if (hit.evidence.issueId && ISSUE_GREMLINS.has(run.gremlinId)) {
-              await ctx.scheduler.runAfter(0, internal.seer.trigger, {
-                gremlinRunId: run._id,
-                issueId: hit.evidence.issueId,
-                raidId: args.raidId,
-              });
-            }
-          } else if (run.landedAt && (attackFailed(run.evidence?.detail) || Date.now() - run.landedAt > windowMs)) {
-            const anchorFallback = run.gremlinId === "G09" && /Anchor HTTP|ANCHOR_API_KEY|public WEB_URL/i.test(run.evidence?.detail ?? "");
-            const browserGrace = anchorFallback && run.landedAt && Date.now() - run.landedAt < def.windowMs;
-            if (browserGrace) continue;
-            const verdict = attackFailed(run.evidence?.detail) && !anchorFallback
-              ? "attack_failed"
-              : looked.apiError
-                ? "unverified"
-                : anchorFallback && Date.now() - (run.landedAt ?? 0) > def.windowMs && !looked.hit
-                  ? "attack_failed"
-                  : "true_blind";
-            const play = playFor(run.gremlinId, verdict);
-            const state = verdict === "attack_failed" || verdict === "unverified" ? "inconclusive" : "blind_spot";
-            const actual = verdict === "attack_failed" ? (run.evidence?.detail ?? play.what) : play.what;
-            await ctx.runMutation(internal.runState.setState, {
-              runId: run._id,
-              state,
-              verdict,
-              diagnosis: actual,
-              why: anchorFallback ? "Anchor could not open a session. The raid then tried the rage click in the visitor browser." : play.why,
-              fixHow: play.steps.join(" "),
-              fixSuggestion: play.steps[0] ?? suggestion(run.gremlinId),
-              evidence: run.evidence,
-            });
-            await ctx.runMutation(internal.events.append, {
-              raidId: args.raidId,
-              gremlinRunId: run._id,
-              actor: "arena",
-              step: state,
-              message: `${run.gremlinId} ${verdict.replace(/_/g, " ")}: ${play.what}`,
-            });
-          }
-        }
+        const waiting = bundle.runs.filter((run) => run.state === "landed" || run.state === "attacking");
+        await Promise.all(Array.from({ length: 4 }, async () => {
+          for (let run = waiting.shift(); run; run = waiting.shift()) await checkRun(ctx, run);
+        }));
         const fresh = await ctx.runQuery(internal.runState.bundle, { raidId: args.raidId });
         const open = fresh?.runs.some((run: { state: string }) => run.state === "queued" || run.state === "attacking" || run.state === "landed");
         if (!open) await ctx.runMutation(internal.scoring.finalize, { raidId: args.raidId });
@@ -135,44 +46,92 @@ export const poll = internalAction({
   },
 });
 
+async function checkRun(ctx: ActionCtx, run: Doc<"gremlinRuns">) {
+  const { raidId } = run;
+  const def = gremlinById(run.gremlinId);
+  const windowMs = windowFor(def, Boolean(run.fixAppliedAt));
+  const looked = await findSignal(run, def.detector);
+  if (looked.hit) {
+    await caught(ctx, run, looked.hit, Date.now());
+    return;
+  }
+  const noteKey = run._id as string;
+  if (Date.now() - (pollNotes.get(noteKey) ?? 0) > 10_000) {
+    pollNotes.set(noteKey, Date.now());
+    await ctx.runMutation(internal.events.append, {
+      raidId,
+      gremlinRunId: run._id,
+      actor: "sentry",
+      step: "listening",
+      message: `GET ${def.detector.kind} ${def.detector.query} → ${looked.apiError ? "API error" : "0 matches"}, retry in 10s`,
+    });
+  }
+  if (!run.landedAt) return;
+  const detail = run.evidence?.detail;
+  const overdue = Date.now() - run.landedAt > windowMs;
+  const anchorFallback = run.gremlinId === "G09" && /Anchor HTTP|ANCHOR_API_KEY|public WEB_URL/i.test(detail ?? "");
+  // These two can still succeed from a visitor's browser, so give them the whole window.
+  const needsBrowser = anchorFallback || detail === BROWSER_WAIT;
+  if (!overdue && (needsBrowser || !attackFailed(detail))) return;
+  const verdict = needsBrowser || attackFailed(detail) ? "attack_failed" : looked.apiError ? "unverified" : "true_blind";
+  const play = playFor(run.gremlinId, verdict);
+  const state = verdict === "true_blind" ? "blind_spot" : "inconclusive";
+  await ctx.runMutation(internal.runState.setState, {
+    runId: run._id,
+    state,
+    verdict,
+    diagnosis: detail === BROWSER_WAIT ? "No raid page was open to run this browser attack, so it does not count." : verdict === "attack_failed" ? (detail ?? play.what) : play.what,
+    why: anchorFallback ? "Anchor could not open a session. The raid then tried the rage click in the visitor browser." : play.why,
+    fixHow: play.steps.join(" "),
+    fixSuggestion: play.steps[0] ?? suggestion(run.gremlinId),
+  });
+  await ctx.runMutation(internal.events.append, {
+    raidId,
+    gremlinRunId: run._id,
+    actor: "arena",
+    step: state,
+    message: `${run.gremlinId} ${verdict.replace(/_/g, " ")}: ${play.what}`,
+  });
+}
+
+async function caught(ctx: ActionCtx, run: Doc<"gremlinRuns">, hit: SignalHit, at: number) {
+  await enrichEvidence(hit);
+  const won = await ctx.runMutation(internal.runState.markDetected, { runId: run._id, via: hit.via, at, evidence: hit.evidence });
+  if (!won) return;
+  if (run.gremlinId === "G11") await ctx.runMutation(internal.flags.clear, { key: "chaos:G11", force: true });
+  Sentry.metrics.distribution("detection.ttd_ms", won.ttdMs, { attributes: { gremlin_id: run.gremlinId, detected_via: hit.via } });
+  await ctx.runMutation(internal.coverage.mark, { featureId: hit.via, raidId: run.raidId });
+  if (hit.via !== "F23") {
+    await ctx.runMutation(internal.detectionMutations.record, {
+      raidId: run.raidId,
+      gremlinId: run.gremlinId,
+      summary: hit.evidence.issueTitle ?? hit.evidence.detail ?? "Sentry signal",
+      sentryIssueId: hit.evidence.issueId,
+      traceId: hit.evidence.traceId,
+    });
+  }
+  if (hit.evidence.issueId && SEER_GREMLINS.has(run.gremlinId)) {
+    await ctx.scheduler.runAfter(0, internal.seer.trigger, { gremlinRunId: run._id, issueId: hit.evidence.issueId, raidId: run.raidId });
+  }
+}
+
 export const ingestWebhook = internalAction({
   args: { signalId: v.id("sentrySignals") },
   handler: async (ctx, args) => {
     initSentry();
     try {
       const row = await ctx.runQuery(internal.detectionMutations.getSignal, { signalId: args.signalId });
-      if (!row) return;
-      let raidId = row.raidId;
-      let gremlinId = row.gremlinId;
-      let issueId = row.sentryIssueId;
-      if (issueId && (!raidId || !gremlinId)) {
-        const latest = await sentryFetch(`/api/0/issues/${issueId}/events/latest/`);
-        const tags = readTags(latest.body);
-        raidId = raidId ?? (tags.raid_id as Id<"raids"> | undefined);
-        gremlinId = gremlinId ?? tags.gremlin_id;
-      }
-      if (!raidId || !gremlinId) return;
-      const bundle = await ctx.runQuery(internal.runState.bundle, { raidId });
-      const run = bundle?.runs.find((item: { gremlinId: string; state: string; landedAt?: number; _id: Id<"gremlinRuns">; evidence?: { issueId?: string; issueTitle?: string; detail?: string } }) => item.gremlinId === gremlinId);
-      if (!run || run.state === "detected") return;
-      const ttdMs = run.landedAt ? Date.now() - run.landedAt : undefined;
-      await ctx.runMutation(internal.runState.setState, {
-        runId: run._id,
-        state: "detected",
-        detectedAt: Date.now(),
-        ttdMs,
-        detectedVia: "F23",
-        evidence: {
-          ...run.evidence,
-          issueId,
-          issueTitle: row.summary,
-          detail: "Matched from a Sentry webhook",
-        },
-      });
-      await ctx.runMutation(internal.coverage.mark, { featureId: "F23", raidId });
-      if (issueId && ISSUE_GREMLINS.has(gremlinId)) {
-        await ctx.scheduler.runAfter(0, internal.seer.trigger, { gremlinRunId: run._id, issueId, raidId });
-      }
+      if (!row?.raidId || !row.gremlinId) return;
+      // A signed webhook matched to a raid is proof on its own, even if the poll saw the signal first.
+      await ctx.runMutation(internal.coverage.mark, { featureId: "F23", raidId: row.raidId });
+      if (!ERROR_GREMLINS.has(row.gremlinId)) return;
+      const bundle = await ctx.runQuery(internal.runState.bundle, { raidId: row.raidId });
+      const run = bundle?.runs.find((item) => item.gremlinId === row.gremlinId);
+      if (!run?.launchedAt || row.receivedAt < run.launchedAt) return;
+      await caught(ctx, run, {
+        via: "F23",
+        evidence: { issueId: row.sentryIssueId, issueTitle: row.summary, traceId: row.traceId, detail: "Sentry pushed this error to the arena by webhook" },
+      }, row.receivedAt);
     } finally {
       await flushSentry();
     }
@@ -241,21 +200,31 @@ type SignalHit = {
   };
 };
 
-async function findSignal(
-  gremlinId: string,
-  raidId: string,
-  detector: { kind: string; query: string },
-  signals: Array<{ resource: string; summary: string; gremlinId?: string; sentryIssueId?: string; traceId?: string }>,
-  landedAt: number,
-  fixAppliedAt?: number,
-): Promise<{ hit: SignalHit | null; apiError: boolean }> {
+async function findSignal(run: Doc<"gremlinRuns">, detector: { kind: string; query: string }): Promise<{ hit: SignalHit | null; apiError: boolean }> {
+  const { gremlinId, raidId, fixAppliedAt } = run;
+  const launchedAt = run.launchedAt ?? Date.now();
+  const landedAt = run.landedAt ?? Date.now();
   const org = sentryOrg();
   let apiError = false;
   const watch = (result: { ok: boolean; status: number }) => {
     if (!result.ok && result.status !== 404) apiError = true;
   };
+  // Only look at this launch. A re-run must not be caught by what the first run left behind.
+  const events = async (dataset: string, query: string, fields: string[], perPage = 5) => {
+    const since = new Date(launchedAt - 2000).toISOString().slice(0, 19);
+    const until = new Date(Date.now() + 60_000).toISOString().slice(0, 19);
+    const result = await sentryFetch(
+      `/api/0/organizations/${org}/events/?dataset=${dataset}&start=${since}&end=${until}&per_page=${perPage}&query=${encodeURIComponent(query)}${fields.map((field) => `&field=${encodeURIComponent(field)}`).join("")}`,
+    );
+    watch(result);
+    return issueList(result.body);
+  };
   const tagged = `raid_id:${raidId} ${detector.query}`;
-  const local = signals.find((signal) => signal.gremlinId === gremlinId || signal.summary.includes(gremlinId));
+  const errorFields = ["id", "issue.id", "title", "trace", "timestamp"];
+  const errorHit = (via: string, row: Record<string, unknown>, detail: string) => ({
+    hit: { via, evidence: { issueId: String(row["issue.id"] ?? ""), issueTitle: String(row.title ?? "Sentry issue"), traceId: typeof row.trace === "string" ? row.trace : undefined, detail } },
+    apiError: false,
+  });
   // Monitors open their own issues, which carry no raid tag. Only count one that moved after this attack (or after the fix).
   const monitorIssue = async (type: string, matches: (title: string) => boolean, since: number) => {
     const issues = await sentryFetch(`/api/0/organizations/${org}/issues/?query=${encodeURIComponent(`issue.type:${type}`)}&limit=25&statsPeriod=24h`);
@@ -282,16 +251,22 @@ async function findSignal(
     };
   }
   if (gremlinId === "G16") {
-    const issues = await sentryFetch(`/api/0/organizations/${org}/issues/?query=${encodeURIComponent(tagged)}&limit=5`);
-    watch(issues);
-    const issue = issueList(issues.body)[0];
-    if (!issue) return { hit: null, apiError };
-    const id = String(issue.id ?? "");
-    const latest = await sentryFetch(`/api/0/issues/${id}/events/latest/`);
-    const text = JSON.stringify(latest.body ?? "");
-    const leaked = text.includes("4242 4242 4242 4242") || text.includes("4242424242424242");
-    if (leaked) return { hit: null, apiError };
-    return { hit: { via: "F21", evidence: { issueId: id, issueTitle: String(issue.title ?? "PII blocked"), detail: "Card and email arrived as [Filtered]" } }, apiError: false };
+    const [row] = await events("errors", tagged, errorFields);
+    if (!row) return { hit: null, apiError };
+    const stored = await sentryFetch(`/api/0/projects/${org}/gremlin-worker/events/${String(row.id)}/`);
+    watch(stored);
+    const text = JSON.stringify(stored.body ?? "");
+    const leaked = /4242 ?4242 ?4242 ?4242/.test(text) || text.includes("baker@example.com");
+    if (!stored.ok || leaked || !text.includes("[Filtered]")) return { hit: null, apiError };
+    return errorHit("F21", row, "Card and email arrived as [Filtered]");
+  }
+  if (gremlinId === "G03") {
+    // One parent span tagged with the raid, then the repeated calls inside its trace.
+    const [parent] = await events("spans", tagged, ["id", "trace"]);
+    if (typeof parent?.trace !== "string") return { hit: null, apiError };
+    const calls = await events("spans", `trace:${parent.trace} span.op:http.client span.description:"GET *api/price*"`, ["id"], 50);
+    if (calls.length < 10) return { hit: null, apiError };
+    return { hit: { via: "F03", evidence: { traceId: parent.trace, detail: `One trace shows ${calls.length} separate price calls` } }, apiError: false };
   }
   if (detector.kind === "replay") {
     const replays = await sentryFetch(
@@ -307,67 +282,43 @@ async function findSignal(
   if (detector.kind === "span" || detector.kind === "profile" || detector.kind === "log" || detector.kind === "metric") {
     const dataset = detector.kind === "log" ? "logs" : detector.kind === "metric" ? "tracemetrics" : "spans";
     const search = detector.kind === "metric" ? `raid_id:${raidId} metric.name:${detector.query}` : tagged;
-    const events = await sentryFetch(
-      `/api/0/organizations/${org}/events/?dataset=${dataset}&query=${encodeURIComponent(search)}&field=id&field=trace&per_page=5&statsPeriod=1h`,
-    );
-    watch(events);
-    const rows = issueList(events.body);
-    if (rows[0] || local) {
-      const via = gremlinId === "G02" ? "F03" : gremlinId === "G07" ? "F07" : gremlinId === "G05" ? "F06" : gremlinId === "G04" ? "F10" : gremlinId === "G15" ? "F11" : "F24";
-      return {
-        hit: {
-          via,
-          evidence: {
-            traceId: typeof rows[0]?.trace === "string" ? rows[0].trace : undefined,
-            detail: `${detector.kind} query matched for ${gremlinId}`,
-            logLines: detector.kind === "log" ? ["log dataset match"] : undefined,
-            metricValue: detector.kind === "metric" ? 1 : undefined,
-          },
+    const [row] = await events(dataset, search, ["id", "trace"]);
+    if (!row) return { hit: null, apiError };
+    const via = gremlinId === "G02" ? "F03" : gremlinId === "G07" ? "F07" : gremlinId === "G05" ? "F06" : gremlinId === "G04" ? "F10" : gremlinId === "G15" ? "F11" : "F24";
+    return {
+      hit: {
+        via,
+        evidence: {
+          traceId: typeof row.trace === "string" ? row.trace : undefined,
+          detail: `${detector.kind} query matched for ${gremlinId}`,
+          metricValue: detector.kind === "metric" ? 1 : undefined,
         },
-        apiError: false,
-      };
-    }
-    return { hit: null, apiError };
+      },
+      apiError: false,
+    };
   }
   if (detector.kind === "cron") {
     const checkins = await sentryFetch(`/api/0/organizations/${org}/monitors/${detector.query}/checkins/?per_page=10`);
     watch(checkins);
-    const bad = issueList(checkins.body).find((row) => ["timeout", "missed", "error"].includes(String(row.status)) && Date.parse(String(row.dateCreated ?? "")) >= landedAt - 60_000);
+    const bad = issueList(checkins.body).find((row) => row.status === "timeout" && Date.parse(String(row.dateCreated ?? "")) >= landedAt - 60_000);
     if (bad) {
       return { hit: { via: "F14", evidence: { detail: `Cron monitor ${detector.query} recorded a ${String(bad.status)} check-in` } }, apiError: false };
     }
     return { hit: null, apiError };
   }
-  const issues = await sentryFetch(`/api/0/organizations/${org}/issues/?query=${encodeURIComponent(tagged)}&limit=5`);
-  watch(issues);
-  const issue = issueList(issues.body)[0];
-  if (!issue && !local?.sentryIssueId) return { hit: null, apiError };
-  const issueId = String(issue?.id ?? local?.sentryIssueId ?? "");
-  return {
-    hit: {
-      via: gremlinId === "G10" ? "F19" : gremlinId === "G18" ? "F12" : gremlinId === "G17" ? "F20" : "F01",
-      evidence: {
-        issueId,
-        issueTitle: String(issue?.title ?? local?.summary ?? "Sentry issue"),
-        issueUrl: issueId ? `https://${org}.sentry.io/issues/${issueId}/` : undefined,
-        detail: scrubString(String(issue?.culprit ?? "issue search")),
-      },
-    },
-    apiError: false,
-  };
-}
-
-function readTags(body: unknown): { raid_id?: Id<"raids">; gremlin_id?: string } {
-  const record = asRecord(body);
-  const tags = record?.tags;
-  const out: { raid_id?: Id<"raids">; gremlin_id?: string } = {};
-  if (Array.isArray(tags)) {
-    for (const tag of tags) {
-      const row = asRecord(tag);
-      if (!row) continue;
-      if (row.key === "raid_id" && typeof row.value === "string") out.raid_id = row.value as Id<"raids">;
-      if (row.key === "gremlin_id" && typeof row.value === "string") out.gremlin_id = row.value;
-    }
+  if (detector.kind === "feedback") {
+    const issues = await sentryFetch(`/api/0/organizations/${org}/issues/?limit=5&statsPeriod=24h&query=${encodeURIComponent(`issue.category:feedback ${tagged}`)}`);
+    watch(issues);
+    const issue = issueList(issues.body).find((row) => Date.parse(String(row.lastSeen ?? "")) >= launchedAt - 2000);
+    if (!issue) return { hit: null, apiError };
+    return { hit: { via: "F12", evidence: { issueId: String(issue.id), issueTitle: String(issue.title ?? "User feedback"), detail: "The customer's message reached the feedback inbox" } }, apiError: false };
   }
-  return out;
+  if (detector.kind === "csp") {
+    // The browser writes this report itself, so it carries the page address instead of our tags.
+    const [row] = await events("errors", `${detector.query} url:"*${raidId}*"`, errorFields);
+    return row ? errorHit("F19", row, "The browser blocked the injected script and reported it") : { hit: null, apiError };
+  }
+  const [row] = await events("errors", tagged, errorFields);
+  if (!row) return { hit: null, apiError };
+  return errorHit(gremlinId === "G17" ? "F20" : "F01", row, gremlinId === "G17" ? "The event arrived through the Convex tunnel" : gremlinId === "G14" ? "The error names the new-checkout flag that was on" : "An error tagged with this raid became an issue");
 }

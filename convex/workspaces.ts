@@ -51,7 +51,10 @@ export const get = query({
     const audits = await ctx.db.query("audits").withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id)).collect();
     const drills = await ctx.db.query("drills").withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id)).collect();
     const fixes = await ctx.db.query("fixes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id)).collect();
+    const command = await ctx.db.query("agentCommands").withIndex("by_workspace_status", (q) => q.eq("workspaceId", workspace._id)).collect();
+    const lastFire = command.sort((a, b) => b.createdAt - a.createdAt)[0];
     return {
+      liveFire: lastFire ? { status: lastFire.status, detail: lastFire.detail ?? "" } : null,
       fixes: fixes.map((row) => ({ id: row._id, key: row.key, title: row.title, change: row.change, url: row.url, status: row.status })),
       workspaceId: workspace._id,
       orgSlug: workspace.orgSlug ?? null,
@@ -117,10 +120,10 @@ export const internalGet = internalQuery({
   handler: async (ctx, args) => requireWorkspace(ctx, args.secret),
 });
 
-export const byHash = internalQuery({
-  args: { secretHash: v.string() },
+export const byAgentHash = internalQuery({
+  args: { agentSecretHash: v.string() },
   handler: async (ctx, args) => {
-    return await ctx.db.query("workspaces").withIndex("by_secret", (q) => q.eq("secretHash", args.secretHash)).unique();
+    return await ctx.db.query("workspaces").withIndex("by_agent_secret", (q) => q.eq("agentSecretHash", args.agentSecretHash)).unique();
   },
 });
 
@@ -164,20 +167,22 @@ export const saveDrill = internalMutation({
 });
 
 export const enqueue = internalMutation({
-  args: { workspaceId: v.id("workspaces"), payload: v.string(), signature: v.string(), expiresAt: v.number() },
+  args: { workspaceId: v.id("workspaces"), payload: v.string(), signature: v.string(), expiresAt: v.number(), demo: v.boolean() },
   handler: async (ctx, args) => {
     return await ctx.db.insert("agentCommands", { ...args, status: "queued", createdAt: Date.now() });
   },
 });
 
 export const claim = internalMutation({
-  args: { workspaceId: v.id("workspaces") },
+  // No workspace means the demo bakery's agent, which serves every workspace that uses the demo org.
+  args: { workspaceId: v.optional(v.id("workspaces")) },
   handler: async (ctx, args) => {
-    const workspace = await ctx.db.get(args.workspaceId);
-    if (!workspace || workspace.killed) return [];
+    const { workspaceId } = args;
+    if (workspaceId && (await ctx.db.get(workspaceId))?.killed) return [];
     const rows = await ctx.db
       .query("agentCommands")
-      .withIndex("by_workspace_status", (q) => q.eq("workspaceId", args.workspaceId).eq("status", "queued"))
+      .withIndex("by_demo_status", (q) => q.eq("demo", !workspaceId).eq("status", "queued"))
+      .filter((q) => (workspaceId ? q.eq(q.field("workspaceId"), workspaceId) : true))
       .take(5);
     const now = Date.now();
     const open = [];

@@ -1,4 +1,4 @@
-import { GREMLINS, SENTRY_FEATURES, STANDARD_IDS, playFor } from "@gremlin/shared";
+import { BROWSER_GREMLINS, GREMLINS, SENTRY_FEATURES, STANDARD_IDS, playFor } from "@gremlin/shared";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { Command } from "cmdk";
 import { Activity, Keyboard, Moon, Sun } from "lucide-react";
@@ -291,8 +291,9 @@ function Workspace() {
         </div>
       )}
       {latest && <p className="mt-4 text-[13px]">Share link: <Link className="text-[var(--cyan)]" to={`/share/${latest.shareToken}`}>/share/{latest.shareToken}</Link></p>}
+      {data.liveFire && <p className="mt-6 text-[13px]">Live fire: {data.liveFire.status === "queued" ? "waiting for the agent to pick it up" : data.liveFire.status === "dispatched" ? "the agent is running it" : data.liveFire.status === "done" ? `the agent ran it. ${data.liveFire.detail}` : `${data.liveFire.status}. ${data.liveFire.detail}`}</p>}
       <div className="mt-6 flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => void enqueue({ secret, gremlinId: "G01" })}>Live fire: tagged error</Button>
+        <Button variant="outline" disabled={busy !== ""} onClick={() => void run("live fire", () => enqueue({ secret, gremlinId: "G01" }))}>Live fire: tagged error</Button>
         <Button variant="outline" onClick={() => void kill({ secret, killed: !data.killed })}>{data.killed ? "Release kill switch" : "Kill switch"}</Button>
         <Button variant="outline" onClick={async () => { await remove({ secret }); localStorage.removeItem("gremlin-workspace-secret"); localStorage.removeItem("gremlin-agent-secret"); location.href = "/"; }}>Delete workspace and all data</Button>
       </div>
@@ -314,7 +315,7 @@ function Share() {
 }
 
 const FIXABLE = ["G02", "G07", "G11", "G13", "G16"];
-const SEER_IDS = ["G01", "G06", "G08", "G14"];
+const SEER_IDS = ["G01", "G08", "G14"];
 const ANCHOR_DOWN = /Anchor HTTP|ANCHOR_API_KEY|public WEB_URL/i;
 
 function viaName(id: string | undefined) {
@@ -354,30 +355,36 @@ function stepIndex(state: string, explained: boolean) {
 
 const STEP_LABELS = ["Arming", "Attacking", "Impact", "Listening", "Detected", "Explained", "Scored"];
 
-function useClientGremlins(raidId: string | undefined, runs: Array<{ gremlinId: string; state: string }> | undefined) {
+// Attacks that only a browser can do. Each launch runs once per page.
+function useClientGremlins(raidId: string | undefined, runs: Array<{ _id: Id<"gremlinRuns">; gremlinId: string; state: string; launchedAt?: number }> | undefined) {
+  const ran = useMutation(api.runState.browserAttackRan);
+  const done = useRef(new Set<string>());
   useEffect(() => {
     if (!raidId || !runs) return;
-    const attacking = new Set(runs.filter((run) => run.state === "attacking" || run.state === "landed").map((run) => run.gremlinId));
-    if (attacking.has("G17")) {
-      Sentry.withScope((scope) => {
-        scope.setTag("raid_id", raidId);
-        scope.setTag("gremlin_id", "G17");
-        Sentry.captureException(new Error("ad-block path still delivered through the tunnel"));
-      });
+    for (const run of runs) {
+      const key = `${run._id}:${run.launchedAt}`;
+      if (run.state !== "landed" || !BROWSER_GREMLINS.includes(run.gremlinId) || done.current.has(key)) continue;
+      done.current.add(key);
+      const tags = { raid_id: raidId, gremlin_id: run.gremlinId };
+      if (run.gremlinId === "G10") {
+        const script = document.createElement("script");
+        script.text = "window.__gremlin = 1";
+        document.body.appendChild(script);
+      }
+      // Refuse direct calls to sentry.io, like an ad blocker does, then report an error. It can only arrive through the tunnel.
+      if (run.gremlinId === "G17") {
+        const real = window.fetch;
+        window.fetch = (input, init) => {
+          const url = input instanceof Request ? input.url : String(input);
+          return /(^|\.)sentry\.io$/.test(new URL(url, location.href).hostname) ? Promise.reject(new TypeError("Blocked by Ad-Block Ninja")) : real(input, init);
+        };
+        Sentry.captureException(new Error("Checkout widget failed while an ad blocker was on"), { tags });
+        void Sentry.flush(5000).finally(() => { window.fetch = real; });
+      }
+      if (run.gremlinId === "G18") Sentry.captureFeedback({ message: "The coupon button does nothing", name: "Angry Customer" }, { captureContext: { tags } });
+      void ran({ runId: run._id });
     }
-    if (attacking.has("G18")) Sentry.captureFeedback({ message: "The coupon button does nothing", name: "Angry Customer" });
-    if (attacking.has("G03")) {
-      const worker = import.meta.env.VITE_WORKER_URL || "http://localhost:8787";
-      void (async () => {
-        for (const slug of ["sourdough", "croissant", "cookie", "bun"]) await fetch(`${worker}/api/price?sku=${slug}&raid=${raidId}`);
-      })();
-    }
-    if (attacking.has("G10")) {
-      const script = document.createElement("script");
-      script.text = "window.__gremlin = 1";
-      document.body.appendChild(script);
-    }
-  }, [raidId, runs?.map((run) => `${run.gremlinId}:${run.state}`).join("|")]);
+  }, [raidId, runs, ran]);
 }
 
 function RaidLive() {
@@ -403,7 +410,7 @@ function RaidLive() {
       forceReplay();
     }
   }, [raidId]);
-  useClientGremlins(raidId, data?.runs);
+  useClientGremlins(raidId, data?.raid.status === "running" ? data.runs : undefined);
   const rageFallback = Boolean(data?.runs.some((run) => run.gremlinId === "G09" && run.state === "landed" && ANCHOR_DOWN.test(run.evidence?.detail ?? "")));
   useEffect(() => {
     if (!rageFallback || !raidId || clicked.current === raidId) return;
@@ -456,9 +463,9 @@ function RaidLive() {
           <h1 className="text-[28px]">Live raid</h1>
         </div>
         <div className="mono text-[12px] text-[var(--muted)]">
-          <p title="Detection polls the Sentry API until the webhook secret is set.">Webhook {data.signals.some((signal) => signal.source === "webhook") ? "● live" : "Not connected (polling only)"}</p>
+          <p title="Sentry pushes errors here by signed webhook. Everything else is read from its API.">Webhook {data.signals.some((signal) => signal.source === "webhook") ? "● live" : "○ waiting for a signal"}</p>
           <p>{data.runs.filter((run) => run.state !== "queued" && run.state !== "attacking" && run.state !== "landed").length} of {data.runs.length} gremlins resolved</p>
-          <p>API poll ● every 10s</p>
+          <p>API poll {data.raid.status === "done" ? "○ finished" : "● every 10s"}</p>
           <p>Seer {data.runs.some((run) => run.evidence?.seerRootCause) ? "● root cause written" : data.runs.some((run) => run.evidence?.seerStatus) ? "○ could not run" : "○ waiting"}</p>
         </div>
         <div className="mono text-[28px] text-[var(--lime)]">{data.raid.status === "done" ? data.raid.score ?? "—" : `${detected}/${data.runs.length}`}</div>

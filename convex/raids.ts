@@ -43,11 +43,19 @@ export const get = query({
       .query("copilotMessages")
       .withIndex("by_raid", (q) => q.eq("raidId", args.raidId))
       .collect();
+    // Newest 200, shown oldest first. A full raid writes more than that.
     const events = await ctx.db
       .query("raidEvents")
       .withIndex("by_raid", (q) => q.eq("raidId", args.raidId))
+      .order("desc")
       .take(200);
-    return { raid, runs, signals, messages, events };
+    return {
+      raid,
+      runs,
+      signals: signals.map(({ raw: _raw, ...signal }) => signal),
+      messages,
+      events: events.reverse(),
+    };
   },
 });
 

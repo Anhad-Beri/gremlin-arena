@@ -99,7 +99,9 @@ export default defineSchema({
     rootCause: v.optional(v.string()),
     solution: v.optional(v.string()),
     updatedAt: v.number(),
-  }).index("by_run", ["gremlinRunId"]),
+  })
+    .index("by_issue", ["issueId"])
+    .index("by_run", ["gremlinRunId"]),
 
   flags: defineTable({
     key: v.string(),
@@ -145,7 +147,8 @@ export default defineSchema({
   }).index("by_visitor", ["visitorId"]),
 
   fulfillmentJobs: defineTable({
-    orderId: v.id("orders"),
+    orderId: v.optional(v.id("orders")),
+    raidId: v.optional(v.id("raids")),
     status: v.string(),
     enqueuedAt: v.number(),
     startedAt: v.optional(v.number()),
@@ -175,7 +178,9 @@ export default defineSchema({
     killed: v.optional(v.boolean()),
     auditProgress: v.optional(v.string()),
     createdAt: v.number(),
-  }).index("by_secret", ["secretHash"]),
+  })
+    .index("by_agent_secret", ["agentSecretHash"])
+    .index("by_secret", ["secretHash"]),
 
   audits: defineTable({
     workspaceId: v.id("workspaces"),
@@ -206,8 +211,11 @@ export default defineSchema({
     expiresAt: v.number(),
     status: v.string(),
     detail: v.optional(v.string()),
+    demo: v.optional(v.boolean()),
     createdAt: v.number(),
-  }).index("by_workspace_status", ["workspaceId", "status"]),
+  })
+    .index("by_demo_status", ["demo", "status"])
+    .index("by_workspace_status", ["workspaceId", "status"]),
 
   copilotMessages: defineTable({
     raidId: v.optional(v.id("raids")),

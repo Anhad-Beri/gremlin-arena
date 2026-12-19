@@ -17,7 +17,8 @@ export function listCatalog() {
 
 export function readCatalog(slug: string, raidId = "none") {
   const poisoned = cache.get("__poison__");
-  if (poisoned) {
+  if (poisoned && Date.now() - poisoned.at > 2 * 60_000) cache.delete("__poison__");
+  else if (poisoned) {
     // SENTRY:F05-caches
     return Sentry.startSpan(
       {
