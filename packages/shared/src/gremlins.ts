@@ -97,7 +97,7 @@ export const GREMLINS: GremlinDef[] = [
     priority: "P0",
     weight: 2,
     windowMs: 120_000,
-    detector: { kind: "issue", query: "gremlin_id:G06" },
+    detector: { kind: "issue", query: "gremlin_id:G06 level:error" },
   },
   {
     id: "G07",
@@ -185,7 +185,7 @@ export const GREMLINS: GremlinDef[] = [
     priority: "P1",
     weight: 1,
     windowMs: 120_000,
-    detector: { kind: "issue", query: "gremlin_id:G14 flags[\"new-checkout\"]:true" },
+    detector: { kind: "issue", query: "gremlin_id:G14 flags[new-checkout]:true" },
   },
   {
     id: "G15",

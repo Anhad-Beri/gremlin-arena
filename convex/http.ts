@@ -96,7 +96,7 @@ http.route({
     const data = payload.data ?? {};
     const issue = data.issue as { id?: string; title?: string } | undefined;
     // Error webhooks carry the event's own tags, so a raid signal can be matched without asking Sentry again.
-    const event = data.error as { title?: string; message?: string; issue_id?: string | number; tags?: unknown; contexts?: { trace?: { trace_id?: string } } } | undefined;
+    const event = data.error as { title?: string; message?: string; issue_id?: string | number; tags?: unknown; contexts?: { trace?: { trace_id?: string }; flags?: { values?: Array<{ flag?: string; result?: unknown }> } } } | undefined;
     const tags = new Map(Array.isArray(event?.tags) ? event.tags.filter((tag): tag is [string, string] => Array.isArray(tag) && tag.length === 2) : []);
     const issueId = issue?.id ?? event?.issue_id ?? data.group_id;
     const signalId = await ctx.runMutation(internal.detectionMutations.record, {
@@ -110,7 +110,9 @@ http.route({
       raidTag: tags.get("raid_id"),
       gremlinId: tags.get("gremlin_id") ?? "unmatched",
     });
-    if (resource === "error") await ctx.scheduler.runAfter(0, internal.detection.ingestWebhook, { signalId });
+    // Flag Flipper is about the flag, so its error only counts when the event names it.
+    const flagged = event?.contexts?.flags?.values?.some((item) => item.flag === "new-checkout" && item.result === true);
+    if (resource === "error" && (tags.get("gremlin_id") !== "G14" || flagged)) await ctx.scheduler.runAfter(0, internal.detection.ingestWebhook, { signalId });
     if (resource === "seer" && issueId) {
       const cause = causeText(data.root_cause);
       await ctx.runMutation(internal.seerState.fromWebhook, { issueId: String(issueId), action: String(payload.action ?? "seer"), cause });

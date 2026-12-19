@@ -52,6 +52,7 @@ export const run = action({
         const monitors = await sentryGet(host, token, `/api/0/organizations/${org}/monitors/`);
         const detectors = await sentryGet(host, token, `/api/0/organizations/${org}/detectors/`);
         const spans = await sentryGet(host, token, `/api/0/organizations/${org}/events/?dataset=spans&statsPeriod=7d&per_page=1&field=id`);
+        const cacheSpans = await sentryGet(host, token, `/api/0/organizations/${org}/events/?dataset=spans&statsPeriod=7d&per_page=1&field=id&query=${encodeURIComponent("span.op:cache.*")}`);
         const logs = await sentryGet(host, token, `/api/0/organizations/${org}/events/?dataset=logs&statsPeriod=7d&per_page=1&field=id`);
         const feedback = await sentryGet(host, token, `/api/0/organizations/${org}/issues/?statsPeriod=7d&limit=5&query=${encodeURIComponent("issue.category:feedback")}`);
         const profiles = await sentryGet(host, token, `/api/0/organizations/${org}/events/?dataset=profileFunctions&statsPeriod=7d&per_page=1&field=id`);
@@ -87,12 +88,15 @@ export const run = action({
               grade = "Covered";
               why = "An N+1 performance issue is present in the last 7 days.";
             } else if (spans.ok && countOf(spans.body) > 0) {
-              grade = "Unknown";
-              why = "Spans are arriving, but no N+1 issue was found. Run a raid to prove the detector fires.";
+              grade = "Partial";
+              why = "Spans arrive, so repeated calls show up in a trace. No N+1 issue was opened in the last 7 days.";
             } else {
               grade = "Blind";
               why = "No spans and no N+1 issue in the last 7 days.";
             }
+          } else if (gremlin.id === "G04") {
+            grade = cacheSpans.ok ? (countOf(cacheSpans.body) > 0 ? "Partial" : "Blind") : "Unknown";
+            why = grade === "Partial" ? "Cache spans arrive, so misses are recorded. Nothing alerts on them." : cacheSpans.ok ? "No cache spans arrived in the last 7 days." : `Cache span search failed with HTTP ${cacheSpans.status}.`;
           } else if (gremlin.id === "G16") {
             if (/dataScrubber|scrubIPAddresses|sensitiveFields|relayPiiConfig/i.test(projectText)) {
               const scrubOn = /"dataScrubber"\s*:\s*true/.test(projectText) || /sensitiveFields/.test(projectText);
