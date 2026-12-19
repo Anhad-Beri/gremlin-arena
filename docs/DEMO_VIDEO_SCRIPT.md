@@ -9,7 +9,7 @@ Say the quoted lines. Everything else is what to do on screen. The lines add up 
 3. Keep the raid tab in front while the raid runs. The rage clicks happen inside that page.
 4. Record in three parts and join them:
    - **Part A:** the raid, about 3 minutes of footage.
-   - **Part B:** the fix and the re-run. The alert takes 4 to 7 minutes. Keep the click and the moment it turns green, and cut the wait.
+   - **Part B:** the fix and the re-run. The alert takes 1 to 7 minutes. Keep the click and the moment it turns green, and cut the wait.
    - **Part C:** the audit, the Copilot, and the Sentry pages.
 5. Start a fresh raid for Part A. Every new raid removes the monitor, so the blind spot is there again.
 
@@ -52,14 +52,14 @@ Click **Apply 1 change in Sentry**, then **Re-run Silent Saboteur**.
 
 > "So the arena shows exactly what it would change, I approve it once, and it creates the monitor in Sentry. Same attack again."
 
-Cut to the card turning green. Put "about 4 minutes later" on screen.
+Cut to the card turning green. Put the real wait on screen, such as "76 seconds later". The card shows it as TTD.
 
 > "Now it's caught, by the monitor we just made. And if I don't want it, I can undo it."
 
 ### 2:05–2:20 · Copilot and coverage
-Screen: ask the Copilot **How do I fix the blind spot?** Then open **Coverage** and scroll.
+Screen: ask the Copilot **How do I fix the blind spot?** Wait for the answer, about 10 seconds, and cut the wait. Point at the tool calls under it. Then open **Coverage** and scroll.
 
-> "The Copilot, a Mastra agent, answers from the raid's own data. And this page asks Sentry, live, which of its features we really use."
+> "The Copilot is a Mastra agent. It looks things up through Sentry's MCP server, and shows every call it made. And this page asks Sentry, live, which of its features we really use."
 
 ### 2:20–2:30 · Close
 Screen: the report page with the score.
@@ -69,7 +69,7 @@ Screen: the report page with the score.
 ## Keep it accurate
 
 - Only say Anchor Browser ran the rage clicks if its credits are active. Until then the page says the clicks run in your own browser, and the video should match.
-- Don't say the Copilot uses Sentry's MCP server. It connects to it, but no tool call has been seen yet.
+- The Copilot's Sentry access is read-only. Don't say it fixes anything. The fix button does that.
 - Don't say "all 33 features". Read the number on the coverage page that day.
 - Seer may show "in an earlier raid" for Null Pixie. It explained that issue once, and the app reuses the answer.
 - For a bigger set piece, use **Select all** (18 gremlins). It takes about 6 minutes, because the cron and uptime checks need time to notice.

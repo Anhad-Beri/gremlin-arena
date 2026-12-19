@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** grok-3-mini
 - **Started:** 2026-12-18T18:34:12Z
-- **Last updated:** 2026-12-19T21:43:10Z
+- **Last updated:** 2026-12-19T22:39:53Z
 
 ## Partner evidence
 
@@ -51,3 +51,8 @@ The Mastra agents send their model and tool calls to Sentry as agent traces (`ap
 All 18 gremlins now cause a real failure and are graded on the signal it leaves. Null Pixie and Flag Flipper break real checkout code, and the browser attacks only count when the browser's own report reaches Sentry (`apps/worker/src/checkout.ts`, `apps/worker/src/index.ts`, `convex/detection.ts`).
 Signed Sentry webhooks are matched to the raid that caused them, and Seer's root cause shows up on the lane it explains (`convex/http.ts`, `convex/seer.ts`, `convex/seerState.ts`).
 Live fire works: agents are looked up by their own secret (`convex/workspaces.ts`, `convex/liveFire.ts`). Convex features: HTTP actions, mutations, queries, actions, scheduled functions, indexes.
+
+### 2026-12-19 - 95e5e4c
+The Incident Copilot now looks things up in Sentry before it answers. It calls Sentry's hosted MCP server through a Mastra MCP client, limited to seven read-only tools (`apps/worker/src/sentryMcp.ts`, `apps/worker/src/agents.ts`).
+The chat lists each tool the model really called, what it searched for, and how long it took (`convex/schema.ts`, `convex/copilot.ts`, `apps/web/src/App.tsx`). Emails and IP addresses are removed from tool results first (`apps/worker/src/redact.ts`).
+Added 23 screenshots of the Sentry org (`docs/sentry-evidence/`). Convex features: actions, mutations, queries, realtime queries.

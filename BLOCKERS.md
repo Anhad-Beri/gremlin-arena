@@ -14,10 +14,10 @@ Delete the project named `dist` in the Vercel dashboard. `scripts/deploy-web.mjs
 
 The native Convex to Sentry exception integration needs Convex Pro.
 
-## 4. Evidence screenshots and demo video
+## 4. Demo video
 
-The screenshot list is in `docs/sentry-evidence/README.md`. The video script is in `docs/DEMO_VIDEO_SCRIPT.md`.
+Record it from `docs/DEMO_VIDEO_SCRIPT.md`.
 
 ## Done
 
-GitHub integration, code mappings, and Seer. Signed webhooks. Tunnel CORS, CSP report URI, uptime monitor, monitor creation through the detectors API, drill metric step.
+Copilot with read-only Sentry MCP tools. Evidence screenshots. GitHub integration, code mappings, and Seer. Signed webhooks. Tunnel CORS, CSP report URI, uptime monitor, monitor creation through the detectors API, drill metric step.

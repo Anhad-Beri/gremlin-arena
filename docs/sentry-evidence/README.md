@@ -1,59 +1,43 @@
-# Evidence screenshots
+# Evidence from Sentry
 
-Judges can't sign in to the demo Sentry org, so these images are the proof. Save each one in this folder under the name in the first column.
+Judges can't sign in to the demo Sentry org, so these screenshots show what is in it. All were taken on December 19, 2026, from the live site and its Sentry org. IP addresses are blurred or covered, and some images are cropped. Nothing else was changed.
 
-**Take them before January 1, 2027.** The Business trial ends then, and older data may stop being visible.
+Most come from [one raid with all 18 gremlins](https://gremlin-arena.vercel.app/raid/k57feqe5v9508pa0sa7dj431z18mdwqn). The blind spot, the fix, and the Copilot come from [a standard raid](https://gremlin-arena.vercel.app/raid/k57cz9ac8s007jwye4qpzwtcad8mdm8s).
 
-## Before you save anything
+## The main story
 
-This repo is public. Crop or blur these in every image:
+| Image | What it shows |
+| --- | --- |
+| [01-trace](01-trace.png) | One trace from Convex (`gremlin.execute`) into the worker (`POST /api/checkout`, `gremlin.molasses`) |
+| [02-agent-trace](02-agent-trace.png) | Token Furnace: ShopBot's model call, its tokens, and two `ramble` tool calls |
+| [03-seer-root-cause](03-seer-root-cause.png) | Seer's root cause for Null Pixie: checkout reads the cart without checking it |
+| [04-blind-spot](04-blind-spot.png) | Silent Saboteur marked "true blind", with the fix plan open |
+| [05-monitor-created](05-monitor-created.png) | The monitor the arena created in Sentry, and the issue it opened |
+| [06-caught-after-fix](06-caught-after-fix.png) | The same attack after the fix, caught by that monitor in 75.8 seconds |
+| [07-replay-rage-click](07-replay-rage-click.png) | Session Replay of the shop, with one rage click on the coupon button |
+| [08-raid-18](08-raid-18.png) | The 18-gremlin raid, after the blind spot was fixed and re-run |
+| [23-copilot-mcp](23-copilot-mcp.png) | The Incident Copilot's answers, with the Sentry MCP tools it called for each one |
 
-- **IP addresses.** A replay uses the visitor's IP as its page title. Issue pages show it under User and in the tags.
-- **Your email address.** It shows up in the account menu, as an assignee, and under suspect commits.
-- **Keys and secrets.** Don't capture Settings → Client Keys, Developer Settings, or Auth Tokens.
+## One signal each
 
-Use dark mode and a window about 1600 pixels wide. Close the Seer Agent side panel unless it is the subject.
+| Image | What it shows |
+| --- | --- |
+| [09-logs](09-logs.png) | Logs from Silent Saboteur: "checkout total diverged from the sum of line items" |
+| [10-metrics](10-metrics.png) | The `checkout.total_mismatch` metric, spiking during raids |
+| [11-flag-on-error](11-flag-on-error.png) | Flag Flipper's error with `new-checkout` set to true, and the attached raid manifest |
+| [12-cron-timeout](12-cron-timeout.png) | The cron monitor and the timeout issue from Clock Stopper. The long yellow stretch is a timer bug of ours, fixed that afternoon |
+| [13-uptime](13-uptime.png) | The worker's uptime monitor, with the downtime from Blackout in bright red and the recovery after it |
+| [14-csp-report](14-csp-report.png) | A blocked inline script, reported by the browser from a raid page |
+| [15-scrubbed-event](15-scrubbed-event.png) | Data Leaker's card and email, stored as `[Filtered]` |
+| [16-feedback](16-feedback.png) | Angry Customer's message in User Feedback |
+| [17-profile](17-profile.png) | A CPU profile where `scoreRecommendations` takes 81.5% of the time |
+| [18-queues](18-queues.png) | The `fulfillment` queue, with an average wait of 10.28 seconds |
+| [19-caches](19-caches.png) | Cache misses on `GET /api/price` |
+| [20-suspect-commit](20-suspect-commit.png) | The commit Sentry suspects for the Null Pixie crash |
+| [21-webhooks](21-webhooks.png) | Sentry's log of webhooks sent to Convex, each answered with 200 |
+| [22-coverage](22-coverage.png) | The top of the coverage page, which asks Sentry about each feature as it loads |
 
-The links come from the 18-gremlin raid on December 19, 2026: https://gremlin-arena.vercel.app/raid/k57feqe5v9508pa0sa7dj431z18mdwqn
-
-## Take these first
-
-| File | Page | What has to be visible |
-| --- | --- | --- |
-| `01-trace.png` | [Trace](https://anhad-beri.sentry.io/explore/traces/trace/d20f3c576b654749a2c68eebde27447c/) | One waterfall with Convex (`gremlin.execute`) and worker (`POST /api/checkout`, `gremlin.molasses`) spans |
-| `02-agent-trace.png` | [Trace](https://anhad-beri.sentry.io/explore/traces/trace/8aae8ddd4766475088efcf9ce8e61ed1/) → **Agent Activity** tab | ShopBot's run, the model call with its tokens, and the `ramble` tool calls |
-| `03-seer-root-cause.png` | [Null Pixie issue](https://anhad-beri.sentry.io/issues/7908460589/) → Seer Autofix panel | Seer's root cause: checkout reads the cart without checking it |
-| `04-blind-spot.png` | The raid page, right after a new standard raid | Silent Saboteur marked "true blind", with the fix plan open |
-| `05-monitor-created.png` | **Open in Sentry** on the applied fix | The monitor "Gremlin Arena checkout.total_mismatch" and its description |
-| `06-caught-after-fix.png` | The same raid page after the re-run | Silent Saboteur "detected" via Alerts and monitors |
-| `07-replay-rage-click.png` | [Replay](https://anhad-beri.sentry.io/explore/replays/1d23474798cc42f9a1b699da0445bfe5/) | Rage Clicks 1 and the coupon button. **Crop the IP address in the title** |
-| `08-raid-18.png` | The raid link above | The finished raid with its lanes and "18 of 18 gremlins resolved" |
-
-Take 04, 05, and 06 in one sitting. Starting another raid deletes the monitor.
-
-## Then these
-
-| File | Page | What has to be visible |
-| --- | --- | --- |
-| `09-logs.png` | [Logs, filtered to G11](https://anhad-beri.sentry.io/explore/logs/?statsPeriod=24h&logsQuery=gremlin_id%3AG11) | "checkout total diverged from the sum of line items" |
-| `10-metrics.png` | [Metrics](https://anhad-beri.sentry.io/explore/metrics/), choose `checkout.total_mismatch` | The spike during a raid |
-| `11-flag-on-error.png` | [Flag Flipper issue](https://anhad-beri.sentry.io/issues/7908462226/) → Feature Flags | `new-checkout` is true |
-| `12-cron-timeout.png` | [inventory-sync monitor](https://anhad-beri.sentry.io/monitors/11321029/) | The timeout from Clock Stopper among the OK check-ins |
-| `13-uptime.png` | [Worker uptime monitor](https://anhad-beri.sentry.io/monitors/11324424/) | The outage from Blackout, then the recovery |
-| `14-csp-report.png` | [CSP issue](https://anhad-beri.sentry.io/issues/7907382892/) | "Blocked 'script' from 'inline:'" on a raid page |
-| `15-scrubbed-event.png` | [Data Leaker issue](https://anhad-beri.sentry.io/issues/7908449361/) → Additional Data | Card and email shown as `[Filtered]` |
-| `16-feedback.png` | [Angry Customer feedback](https://anhad-beri.sentry.io/issues/7908462606/) | The message, with its raid tags |
-| `17-profile.png` | Trace from `02` → **Profiles** tab | `scoreRecommendations` in the flame graph |
-| `18-queues.png` | Dashboards → Queues | The `fulfillment` queue and its wait time |
-| `19-caches.png` | Dashboards → Caches | Cache misses from the catalog |
-| `20-suspect-commit.png` | Null Pixie issue → Suspect Commits | The commit that added the checkout code. **Crop the email address** |
-| `21-webhooks.png` | The raid page header during a raid | "Webhook ● live" and a lane caught via webhooks |
-| `22-coverage.png` | https://gremlin-arena.vercel.app/coverage | The Verified live rows |
-
-## Leave these out
-
-They are on the original list in `docs/context/04_SENTRY_PLAN.md`, but there is nothing to show yet:
+## Not shown
 
 - **Resilience dashboard:** it has not been created in Sentry.
-- **Copilot using Sentry MCP:** no MCP tool call has been recorded.
 - **N+1 issue:** Sentry has not opened one. Echo Chamber is caught from the trace instead.
