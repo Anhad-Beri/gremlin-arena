@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** grok-3-mini
 - **Started:** 2026-12-18T18:34:12Z
-- **Last updated:** 2026-12-19T01:39:39Z
+- **Last updated:** 2026-12-19T21:43:10Z
 
 ## Partner evidence
 
@@ -46,3 +46,8 @@ The landing page offers the demo org with no token, the nav points at the demo r
 Auto-fix now works from start to finish. The arena shows what it would change in Sentry, asks once, creates the monitor with an alert to the token owner, and can undo it. On production, Silent Saboteur went from a blind spot to caught after a re-run (`convex/fixes.ts`, `convex/lib/monitors.ts`, `apps/web/src/components/FixPlan.tsx`).
 The drill waits until each signal reads back and now covers logs, metrics, and a cron check-in. The audit only counts monitors that are on and connected to an alert (`convex/drill.ts`, `convex/audit.ts`).
 The Mastra agents send their model and tool calls to Sentry as agent traces (`apps/worker/src/agents.ts`). Convex features: schema, indexes, queries, mutations, actions, scheduled functions, crons.
+
+### 2026-12-19 - 7e64050
+All 18 gremlins now cause a real failure and are graded on the signal it leaves. Null Pixie and Flag Flipper break real checkout code, and the browser attacks only count when the browser's own report reaches Sentry (`apps/worker/src/checkout.ts`, `apps/worker/src/index.ts`, `convex/detection.ts`).
+Signed Sentry webhooks are matched to the raid that caused them, and Seer's root cause shows up on the lane it explains (`convex/http.ts`, `convex/seer.ts`, `convex/seerState.ts`).
+Live fire works: agents are looked up by their own secret (`convex/workspaces.ts`, `convex/liveFire.ts`). Convex features: HTTP actions, mutations, queries, actions, scheduled functions, indexes.

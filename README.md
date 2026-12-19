@@ -21,12 +21,14 @@ The Crumb & Co. shop at `/shop` is the victim. `/coverage` asks Sentry about eac
 
 ## Verified on production, Dec 19 2026 (UTC)
 
-- **Standard raid:** five of six gremlins caught, each from a real Sentry signal (issues, spans, agent traces, and a Session Replay rage click).
-- **Blind spot, fix, re-run:** Silent Saboteur went unseen, the arena created a metric monitor, and the re-run was caught 276 seconds later by the issue that monitor opened.
+- **All 18 gremlins:** 17 caught on the first run, each by the signal it is graded on. The 18th, Silent Saboteur, is the planned blind spot.
+- **Blind spot, fix, re-run:** the arena created a metric monitor for Silent Saboteur, and the re-run was caught 215 seconds later by the issue that monitor opened.
+- **Webhooks:** Sentry pushes errors to Convex with a signed webhook, which caught Null Pixie 9.7 seconds after it landed.
+- **Seer:** it wrote a root cause for Null Pixie, Broken Tool, and Flag Flipper, which all hit bugs in the bakery's own code.
 - **Pipeline drill:** error, span, log, metric, cron check-in, and feedback were all sent and read back. It also found a real gap: Sentry kept the test email address. The fix plan's scrubbing change closes it, though Sentry can take a few minutes to apply it.
 - **Also seen arriving:** web vitals, profiles, CSP reports, and uptime checks on the worker.
 
-Not verified yet: Seer root cause (the Sentry org still needs its GitHub integration), signed webhooks, and a raid with all 18 gremlins. When Anchor Browser is unavailable, the rage clicks run in the visitor's own browser and the page says so.
+Not verified yet: a Copilot answer that used a Sentry MCP tool. Anchor Browser's credits have run out, so the rage clicks run in the visitor's own browser, and the page says so.
 
 ## How Sentry powers it
 
@@ -66,6 +68,6 @@ Copy `.env.example`. Real values stay in `.env.local` and are never committed. `
 
 Gremlins only target this app. Chaos flags expire. Refunds require a signed token. Card numbers and emails are scrubbed before they leave the process. The Token Furnace agent is capped at 8 steps.
 
-## Screenshots still to capture
+## Evidence
 
-See the list at the bottom of `docs/context/04_SENTRY_PLAN.md`. Save them under `docs/sentry-evidence/`. Judges cannot log in to the Sentry org, so those images plus the in-app evidence feed are the proof.
+[docs/sentry-evidence](docs/sentry-evidence/README.md) lists the Sentry pages behind these claims. Judges cannot sign in to the Sentry org, so the screenshots go there.
