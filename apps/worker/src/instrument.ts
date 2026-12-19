@@ -27,7 +27,9 @@ Sentry.init({
   release: process.env.SENTRY_RELEASE ?? "gremlin-arena@dev",
   profileSessionSampleRate: 1,
   profileLifecycle: "trace",
-  integrations: [
+  // Dedupe drops an error that is identical to the last one. Repeating the same failure is the whole point here.
+  integrations: (defaults) => [
+    ...defaults.filter((integration) => integration.name !== "Dedupe"),
     Sentry.honoIntegration(),
     Sentry.mastraIntegration(),
     Sentry.nodeCronIntegration(),

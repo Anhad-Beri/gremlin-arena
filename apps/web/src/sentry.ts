@@ -22,7 +22,9 @@ Sentry.init({
   tracePropagationTargets: [worker, /\.convex\.(cloud|site)/, /^\//],
   replaysSessionSampleRate: raidVisit ? 1 : 0.2,
   replaysOnErrorSampleRate: 1,
-  integrations: [
+  // Dedupe drops an error that is identical to the last one. Repeating the same failure is the whole point here.
+  integrations: (defaults) => [
+    ...defaults.filter((integration) => integration.name !== "Dedupe"),
     Sentry.reactRouterV7BrowserTracingIntegration({
       useEffect: React.useEffect,
       useLocation,
