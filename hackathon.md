@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** grok-3-mini
 - **Started:** 2026-12-18T18:34:12Z
-- **Last updated:** 2026-12-19T00:28:00Z
+- **Last updated:** 2026-12-19T01:39:39Z
 
 ## Partner evidence
 
@@ -41,3 +41,8 @@ The Sentry tunnel now answers the browser preflight, and the live site delivered
 
 ### 2026-12-19 - bf7e973
 The landing page offers the demo org with no token, the nav points at the demo raid, and coverage says Verified live only after a Sentry read (`apps/web/src/App.tsx`, `convex/coverageLive.ts`).
+
+### 2026-12-19 - 45715f0
+Auto-fix now works from start to finish. The arena shows what it would change in Sentry, asks once, creates the monitor with an alert to the token owner, and can undo it. On production, Silent Saboteur went from a blind spot to caught after a re-run (`convex/fixes.ts`, `convex/lib/monitors.ts`, `apps/web/src/components/FixPlan.tsx`).
+The drill waits until each signal reads back and now covers logs, metrics, and a cron check-in. The audit only counts monitors that are on and connected to an alert (`convex/drill.ts`, `convex/audit.ts`).
+The Mastra agents send their model and tool calls to Sentry as agent traces (`apps/worker/src/agents.ts`). Convex features: schema, indexes, queries, mutations, actions, scheduled functions, crons.

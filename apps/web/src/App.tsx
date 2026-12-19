@@ -549,6 +549,9 @@ function RaidLive() {
           {tab === "Logs" && <p>{picked.evidence?.logLines?.join(" · ") || "No log lines were stored on the event."}</p>}
           {tab === "Metrics" && <p className="mono">{picked.evidence?.metricValue ?? "No metric value stored."}</p>}
           {tab === "Seer" && <p>{picked.evidence?.seerRootCause ?? picked.evidence?.seerStatus ?? "Seer has not written a root cause yet."}</p>}
+          {picked.state === "detected" && FIXABLE.includes(picked.gremlinId) && fixes?.some((fix) => fix.status === "applied") && (
+            <div className="mt-4"><FixPlan target={{ raidId: id }} gremlinId={picked.gremlinId} runId={picked._id} applied={fixes} /></div>
+          )}
           {picked.state !== "detected" && play && (
             <div className="mt-4 space-y-2 text-[13px]">
               <p>{picked.diagnosis || play.what}</p>

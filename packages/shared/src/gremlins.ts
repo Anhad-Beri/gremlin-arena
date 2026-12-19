@@ -26,6 +26,7 @@ export type GremlinDef = {
 
 const MIN = 60_000;
 
+// Span-based gremlins get 4 minutes: Sentry indexed their spans in anything from 27 to 126 seconds on the demo org.
 export const GREMLINS: GremlinDef[] = [
   {
     id: "G01",
@@ -46,7 +47,7 @@ export const GREMLINS: GremlinDef[] = [
     features: ["F03", "F04", "F16"],
     priority: "P0",
     weight: 1,
-    windowMs: 120_000,
+    windowMs: 4 * MIN,
     detector: { kind: "span", query: "gremlin_id:G02" },
   },
   {
@@ -101,7 +102,7 @@ export const GREMLINS: GremlinDef[] = [
     features: ["F07", "F10", "F16"],
     priority: "P0",
     weight: 1,
-    windowMs: 120_000,
+    windowMs: 4 * MIN,
     detector: { kind: "span", query: "gremlin_id:G07" },
   },
   {

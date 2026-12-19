@@ -14,13 +14,19 @@ Convex: https://kindred-puffin-715.convex.cloud
 
 1. Open the live URL and choose **Test my Sentry setup**, or **Watch a demo raid** for Crumb & Co.
 2. Watch the lanes move from attacking to a Sentry signal, or to a blind spot.
-3. Open the report for the detection score, Seer text when it is available, and **Fix in Sentry** on Silent Saboteur.
+3. Open Silent Saboteur, the planned blind spot. Review the fix plan, apply it, and re-run. Sentry checks metric monitors over a 5-minute window, so the alert takes about 4 to 7 minutes. Every change can be undone.
+4. Open the report for the detection score and what each gremlin left in Sentry.
 
-The Crumb & Co. shop at `/shop` is the victim. `/coverage` lists each Sentry feature as Verified live, Implemented in code, or Not available on this setup.
+The Crumb & Co. shop at `/shop` is the victim. `/coverage` asks Sentry about each feature when the page loads and says Verified live only when Sentry returns evidence.
 
-## Verified on production, Dec 19 2026
+## Verified on production, Dec 19 2026 (UTC)
 
-After the tunnel CORS fix, the live site sent `gremlin-web` an error (`gremlin tunnel check`), spans, and a replay. `gremlin-convex` received spans. A metric monitor for `checkout.total_mismatch` can be created through the detectors API. A full 18-gremlin raid was not re-run after this pass, so the README does not claim those features as verified.
+- **Standard raid:** five of six gremlins caught, each from a real Sentry signal (issues, spans, agent traces, and a Session Replay rage click).
+- **Blind spot, fix, re-run:** Silent Saboteur went unseen, the arena created a metric monitor, and the re-run was caught 276 seconds later by the issue that monitor opened.
+- **Pipeline drill:** error, span, log, metric, cron check-in, and feedback were all sent and read back. It also found a real gap: Sentry kept the test email address.
+- **Also seen arriving:** web vitals, profiles, CSP reports, and uptime checks on the worker.
+
+Not verified yet: Seer root cause (the Sentry org still needs its GitHub integration), signed webhooks, and a raid with all 18 gremlins. When Anchor Browser is unavailable, the rage clicks run in the visitor's own browser and the page says so.
 
 ## How Sentry powers it
 
@@ -33,7 +39,7 @@ The tag index with file paths is [docs/SENTRY_COVERAGE.md](docs/SENTRY_COVERAGE.
 | Webhook plus tunnel | `convex/http.ts` |
 | Detection poll | `convex/detection.ts` |
 | Seer root cause | `convex/seer.ts` |
-| Fix in Sentry | `convex/fixes.ts` |
+| Fix plan, apply, and undo | `convex/fixes.ts`, `convex/lib/monitors.ts` |
 | ShopBot, Commander, Copilot | `apps/worker/src/agents.ts` |
 | Setup audit and drill | `convex/audit.ts`, `convex/drill.ts` |
 | Live-fire agent | `packages/agent` |
