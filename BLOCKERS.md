@@ -60,6 +60,13 @@ A mistaken CLI deploy created a second Vercel project named `dist`. It is not th
 
 Level 2 sends a labeled error on a scoped Node client and searches for it. Creating a temporary cron monitor, waiting out its timeout, deleting it, and triggering Seer on the drill issue are not finished. Those steps stay labeled in the drill report.
 
-## 9. Evidence screenshots
+## 9. Fix-pass leftovers
+
+- Drill metric step is Skipped. The drill does not yet emit a trace metric and read it back.
+- Copilot and Seer were fixed in code and deployed. They were not re-checked on a new production raid in this pass.
+- The extra Vercel project `dist` is still there. Delete it in the Vercel dashboard if the CLI cannot.
+- A full 18-gremlin raid was not run after the P0 fixes.
+
+## 10. Evidence screenshots
 
 Capture the files listed at the end of `docs/context/04_SENTRY_PLAN.md` into `docs/sentry-evidence/`.

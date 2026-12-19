@@ -16,7 +16,11 @@ Convex: https://kindred-puffin-715.convex.cloud
 2. Watch the lanes move from attacking to a Sentry signal, or to a blind spot.
 3. Open the report for the detection score, Seer text when it is available, and **Fix in Sentry** on Silent Saboteur.
 
-The Crumb & Co. shop at `/shop` is the victim. `/coverage` lists the Sentry features and whether a raid has verified them.
+The Crumb & Co. shop at `/shop` is the victim. `/coverage` lists each Sentry feature as Verified live, Implemented in code, or Not available on this setup.
+
+## Verified on production, Dec 19 2026
+
+After the tunnel CORS fix, the live site sent `gremlin-web` an error (`gremlin tunnel check`), spans, and a replay. `gremlin-convex` received spans. A metric monitor for `checkout.total_mismatch` can be created through the detectors API. A full 18-gremlin raid was not re-run after this pass, so the README does not claim those features as verified.
 
 ## How Sentry powers it
 

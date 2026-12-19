@@ -64,10 +64,10 @@ function Shell({ children }: { children: React.ReactNode }) {
         <Link to="/" className="text-[16px] font-medium tracking-tight">Gremlin Arena</Link>
         <nav className="flex flex-wrap items-center gap-4 text-[13px] text-[var(--muted)]">
           <Link to="/connect">Test my setup</Link>
-          <Link to="/raid/new">New raid</Link>
-          <Link to="/shop">Crumb & Co.</Link>
+          <Link to="/raid/new">Demo raid</Link>
           <Link to="/coverage">Coverage</Link>
-          <button type="button" aria-label="Command palette" onClick={() => setOpen(true)}><Keyboard size={16} /></button>
+          <a href="https://github.com/Anhad-Beri/gremlin-arena">GitHub</a>
+          <button type="button" aria-label="Command palette" onClick={() => setOpen(true)} className="inline-flex items-center gap-1"><Keyboard size={16} /><span className="mono text-[11px]">Ctrl K</span></button>
           <button
             type="button"
             aria-label="Toggle color theme"
@@ -121,6 +121,7 @@ function Landing() {
           <div className="mt-6 flex flex-wrap gap-3">
             <Button asChild><Link to="/connect">Test my Sentry setup</Link></Button>
             <Button variant="outline" asChild><Link to="/raid/new">Watch a demo raid</Link></Button>
+            <Button variant="outline" asChild><Link to="/connect?demo=1">Try with the demo org: no token needed</Link></Button>
           </div>
         </section>
         <aside className="hairline p-4" aria-live="polite">
@@ -135,6 +136,12 @@ function Landing() {
           </ol>
         </aside>
       </div>
+      <section className="mt-10 grid gap-3 md:grid-cols-3">
+        {[["Connect", "Point the arena at a Sentry org, or use the demo org."], ["Attack", "Gremlins break the demo bakery on purpose."], ["Fix", "Blind spots come with the monitor to create, then a re-run."]].map(([title, body]) => (
+          <article key={title} className="hairline p-4"><p className="font-medium">{title}</p><p className="mt-2 text-[13px] text-[var(--muted)]">{body}</p></article>
+        ))}
+      </section>
+      <p className="mt-6 max-w-2xl text-[14px] text-[var(--muted)]">Sentry only catches what the project is set up to record and alert on. Gremlin Arena checks that setup with failures you can see.</p>
     </Shell>
   );
 }
@@ -163,8 +170,11 @@ function Connect() {
   const secret = workspaceSecret();
   return (
     <Shell>
-      <p className="mono text-[12px] text-[var(--muted)]">Step {step + 1} of 3</p>
+      <p className="mono text-[12px] text-[var(--muted)]">Step {step + 1} of 2</p>
       <h1 className="mt-2 text-[28px]">Connect Sentry</h1>
+      {step === 0 && (
+        <p className="mt-3"><Button variant="outline" onClick={() => navigate("/workspace/me")}>Try with the demo org: no token needed</Button></p>
+      )}
       {step === 0 && (
         <div className="mt-6 max-w-lg space-y-3">
           <p className="text-[var(--muted)]">Level 1 only needs read scopes: <span className="mono">org:read project:read event:read</span>.</p>
@@ -189,16 +199,10 @@ function Connect() {
               if (dsn) await saveSecret({ secret, field: "dsn", value: dsn });
               setToken("");
               setDsn("");
-              setStep(2);
+              navigate("/workspace/me");
             }}>Save and continue</Button>
-            <Button variant="outline" onClick={() => setStep(2)}>Skip, use the demo org</Button>
+            <Button variant="outline" onClick={() => navigate("/workspace/me")}>Skip, use the demo org</Button>
           </div>
-        </div>
-      )}
-      {step === 2 && (
-        <div className="mt-6 space-y-3">
-          <p className="max-w-lg text-[var(--muted)]">Level 1 reads the org. Level 2 sends events tagged <span className="mono">gremlin-drill</span> only after you confirm on the workspace.</p>
-          <Button onClick={() => navigate("/workspace/me")}>Open workspace</Button>
         </div>
       )}
     </Shell>
@@ -412,7 +416,8 @@ function RaidLive() {
           <h1 className="text-[28px]">Live raid</h1>
         </div>
         <div className="mono text-[12px] text-[var(--muted)]">
-          <p>Webhook {data.signals.some((signal) => signal.source === "webhook") ? "● live" : "○ waiting"}</p>
+          <p title="Detection polls the Sentry API until the webhook secret is set.">Webhook {data.signals.some((signal) => signal.source === "webhook") ? "● live" : "Not connected (polling only)"}</p>
+          <p>{data.runs.filter((run) => run.state !== "queued" && run.state !== "attacking" && run.state !== "landed").length} of {data.runs.length} gremlins resolved</p>
           <p>API poll ● every 10s</p>
           <p>Seer {data.runs.some((run) => run.evidence?.seerRootCause) ? "● ready" : "○ waiting"}</p>
         </div>
@@ -546,6 +551,11 @@ function RaidNew() {
   }, [picked, preflight]);
   return (
     <Shell>
+      <div className="sticky top-0 z-20 mb-4 flex flex-wrap gap-2 bg-[var(--bg)] py-3">
+        <Button onClick={async () => navigate(`/raid/${await create({ mode: "standard", trace: traceArg() })}`)}>Launch standard raid (6 gremlins, ~2 min)</Button>
+        <Button variant="outline" onClick={async () => navigate(`/raid/${await create({ mode: "custom", gremlinIds: picked, trace: traceArg() })}`)}>Launch selected ({picked.length})</Button>
+        <Button variant="outline" onClick={() => setPicked(GREMLINS.map((gremlin) => gremlin.id))}>Select all</Button>
+      </div>
       <h1 className="text-[28px]">Raid control room</h1>
       <p className="mt-2 max-w-2xl text-[var(--muted)]">Pre-flight marks anything that will likely go unseen. You can fix it first or launch anyway.</p>
       <div className="mt-6 grid gap-3 md:grid-cols-2">
@@ -554,17 +564,14 @@ function RaidNew() {
           const check = checks.find((item) => item.id === gremlin.id);
           return (
             <button key={gremlin.id} type="button" className="hairline p-4 text-left" style={{ outline: on ? "1px solid var(--accent)" : undefined }} onClick={() => setPicked((current) => current.includes(gremlin.id) ? current.filter((id) => id !== gremlin.id) : [...current, gremlin.id])}>
-              <p className="mono text-[12px] text-[var(--cyan)]">{gremlin.id} · {gremlin.features.join(" ")}</p>
-              <p className="mt-1 font-medium">{gremlin.name}</p>
+              <p className="font-medium">{on ? "Selected · " : ""}{gremlin.name}</p>
               <p className="text-[13px] text-[var(--muted)]">{gremlin.attack}</p>
-              {on && check && <p className="mono mt-2 text-[12px]">{check.status.replace(/_/g, " ")} · {check.why}</p>}
+              <p className="mt-1 text-[12px]">Caught by: {gremlin.signal}</p>
+              <p className="mono text-[11px] text-[var(--muted)]">{gremlin.id} · {gremlin.features.join(" ")}</p>
+              {on && check && <p className="mono mt-2 text-[12px]">{check.status === "ready" ? "Ready" : check.status === "likely_blind" ? "Likely blind" : "Can't run"}: {check.why}</p>}
             </button>
           );
         })}
-      </div>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button onClick={async () => navigate(`/raid/${await create({ mode: "standard", trace: traceArg() })}`)}>Launch standard raid</Button>
-        <Button variant="outline" onClick={async () => navigate(`/raid/${await create({ mode: "custom", gremlinIds: picked, trace: traceArg() })}`)}>Launch selected</Button>
       </div>
     </Shell>
   );
@@ -576,7 +583,7 @@ function Report() {
   const data = useQuery(api.raids.get, raidId ? { raidId: id } : "skip");
   const fix = useAction(api.fixes.apply);
   const rerun = useAction(api.fixes.rerun);
-  if (!data) return <Shell><p>Loading report…</p></Shell>;
+  if (!data) return <Shell><div className="h-16 w-40 animate-pulse rounded bg-[var(--surface-2)]" /></Shell>;
   const markdown = [`# Raid ${data.raid._id}`, `Score: ${data.raid.score ?? "pending"}`, "", ...data.runs.map((run) => `- ${run.gremlinId} ${run.verdict ?? run.state} via ${run.detectedVia ?? "—"}`)].join("\n");
   return (
     <Shell>
@@ -588,9 +595,9 @@ function Report() {
           <tbody>
             {data.runs.map((run) => (
               <tr key={run._id} className="border-t">
-                <td className="py-3">{run.gremlinId}</td>
-                <td>{run.verdict ?? run.state}</td>
-                <td>{run.detectedVia ?? "—"}</td>
+                <td className="py-3">{GREMLINS.find((gremlin) => gremlin.id === run.gremlinId)?.name ?? run.gremlinId}</td>
+                <td>{(run.verdict ?? run.state).replace(/_/g, " ")}</td>
+                <td>{run.detectedVia === "F01" ? "Error monitoring" : run.detectedVia === "F03" ? "Tracing" : run.detectedVia === "F07" ? "AI agent tracing" : run.detectedVia === "F08" ? "Session Replay" : run.detectedVia ?? "—"}</td>
                 <td className="mono">{run.ttdMs != null ? `${(run.ttdMs / 1000).toFixed(1)}s` : "—"}</td>
                 <td className="space-x-2">
                   {run.state !== "detected" && <Button size="sm" onClick={() => void fix({ runId: run._id, gremlinId: run.gremlinId, raidId: id })}>Fix it for me</Button>}
@@ -607,7 +614,10 @@ function Report() {
           return <article key={run._id} className="hairline p-4 text-[13px]"><p className="mono text-[12px]">{run.gremlinId}</p><p className="mt-2">{run.diagnosis || play.what}</p><p className="mt-2 text-[var(--muted)]">{run.why || play.why}</p></article>;
         })}
       </div>
-      <Button className="mt-4" variant="outline" onClick={() => void navigator.clipboard.writeText(markdown)}>Copy markdown</Button>
+      <div className="mt-4 flex gap-2">
+        <Button variant="outline" onClick={() => void navigator.clipboard.writeText(markdown)}>Copy markdown</Button>
+        <Button variant="outline" onClick={() => void navigator.clipboard.writeText(location.href)}>Copy share link</Button>
+      </div>
     </Shell>
   );
 }
@@ -649,8 +659,9 @@ function Shop() {
   useEffect(() => setCheckoutFlag(Boolean(buggy)), [buggy]);
   const id = visitorId();
   return (
-    <Shell>
-      <p className="mono text-[12px] uppercase tracking-[0.16em] text-[var(--amber)]">Crumb & Co.</p>
+    <div className="min-h-screen bg-[#f6efe4] px-4 py-6 text-[#3b2a1a]" style={{ fontFamily: "Georgia, serif" }}>
+      <p className="mb-4 rounded-lg bg-[#efe2cf] px-3 py-2 text-[14px]">You are looking at the demo victim app. Gremlins attack it during raids. <Link to="/raid/new">Watch a raid</Link> · <Link to="/">Back to Gremlin Arena</Link></p>
+      <p className="text-[12px] uppercase tracking-[0.16em]">Crumb & Co.</p>
       <h1 className="mt-2 text-[44px] leading-none">Bread, still warm.</h1>
       <p className="mt-3 max-w-lg text-[var(--muted)]">A small bakery, and the app the gremlins are allowed to break.</p>
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
@@ -675,7 +686,11 @@ function Shop() {
         <textarea name="body" className="w-full rounded-lg border bg-transparent p-3" placeholder="Reviews are stored as text." />
         <Button type="submit">Post review</Button>
       </form>
-    </Shell>
+      <aside className="mt-8 max-w-md rounded-2xl bg-white p-4 shadow">
+        <p className="font-medium">ShopBot</p>
+        <p className="mt-2 text-[14px]">Ask about an order, a coupon, or a refund. ShopBot is part of the attack surface.</p>
+      </aside>
+    </div>
   );
 }
 
