@@ -37,8 +37,12 @@ export const setState = internalMutation({
     fixHow: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const { runId, ...patch } = args;
-    const clean = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+    const { runId, evidence, ...patch } = args;
+    const clean: Record<string, unknown> = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+    if (evidence) {
+      const current = await ctx.db.get(runId);
+      clean.evidence = { ...(current?.evidence ?? {}), ...evidence };
+    }
     await ctx.db.patch(runId, clean);
   },
 });

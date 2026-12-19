@@ -48,6 +48,7 @@ export const poll = internalAction({
           }
           const hit = looked.hit;
           if (hit) {
+            await enrichEvidence(hit);
             const ttdMs = run.landedAt ? Date.now() - run.landedAt : undefined;
             await ctx.runMutation(internal.runState.setState, {
               runId: run._id,
@@ -84,24 +85,29 @@ export const poll = internalAction({
               await ctx.scheduler.runAfter(0, internal.seer.trigger, {
                 gremlinRunId: run._id,
                 issueId: hit.evidence.issueId,
+                raidId: args.raidId,
               });
             }
           } else if (run.landedAt && (attackFailed(run.evidence?.detail) || looked.apiError || Date.now() - run.landedAt > def.windowMs)) {
-            const verdict = attackFailed(run.evidence?.detail)
+            const anchorFallback = run.gremlinId === "G09" && /Anchor HTTP|ANCHOR_API_KEY|public WEB_URL/i.test(run.evidence?.detail ?? "");
+            const browserGrace = anchorFallback && run.landedAt && Date.now() - run.landedAt < def.windowMs;
+            if (browserGrace) continue;
+            const verdict = attackFailed(run.evidence?.detail) && !anchorFallback
               ? "attack_failed"
               : looked.apiError
                 ? "unverified"
-                : run.gremlinId === "G11"
-                  ? "true_blind"
+                : anchorFallback && Date.now() - (run.landedAt ?? 0) > def.windowMs && !looked.hit
+                  ? "attack_failed"
                   : "true_blind";
             const play = playFor(run.gremlinId, verdict);
             const state = verdict === "attack_failed" || verdict === "unverified" ? "inconclusive" : "blind_spot";
+            const actual = verdict === "attack_failed" ? (run.evidence?.detail ?? play.what) : play.what;
             await ctx.runMutation(internal.runState.setState, {
               runId: run._id,
               state,
               verdict,
-              diagnosis: play.what,
-              why: play.why,
+              diagnosis: actual,
+              why: anchorFallback ? "Anchor could not open a session. The raid then tried the rage click in the visitor browser." : play.why,
               fixHow: play.steps.join(" "),
               fixSuggestion: play.steps[0] ?? suggestion(run.gremlinId),
               evidence: run.evidence,
@@ -162,13 +168,47 @@ export const ingestWebhook = internalAction({
       });
       await ctx.runMutation(internal.coverage.mark, { featureId: "F23", raidId });
       if (issueId && ISSUE_GREMLINS.has(gremlinId)) {
-        await ctx.scheduler.runAfter(0, internal.seer.trigger, { gremlinRunId: run._id, issueId });
+        await ctx.scheduler.runAfter(0, internal.seer.trigger, { gremlinRunId: run._id, issueId, raidId });
       }
     } finally {
       await flushSentry();
     }
   },
 });
+
+async function enrichEvidence(hit: SignalHit) {
+  const org = sentryOrg();
+  if (hit.evidence.issueId) {
+    hit.evidence.issueUrl = hit.evidence.issueUrl ?? `https://${org}.sentry.io/issues/${hit.evidence.issueId}/`;
+    const latest = await sentryFetch(`/api/0/organizations/${org}/issues/${hit.evidence.issueId}/events/latest/`);
+    const record = asRecord(latest.body);
+    const contexts = asRecord(record?.contexts);
+    const trace = asRecord(contexts?.trace);
+    if (typeof trace?.trace_id === "string") hit.evidence.traceId = trace.trace_id;
+    const blob = JSON.stringify(latest.body ?? "");
+    const replay = blob.match(/"replay_id"\s*:\s*"([a-f0-9]+)"/i);
+    if (replay) hit.evidence.replayId = replay[1];
+    const entries = Array.isArray(record?.entries) ? record.entries : [];
+    const logs: string[] = [];
+    for (const entry of entries) {
+      const row = asRecord(entry);
+      if (row?.type === "breadcrumbs" || row?.type === "message") logs.push(scrubString(JSON.stringify(row.data ?? row).slice(0, 180)));
+    }
+    if (logs.length) hit.evidence.logLines = logs.slice(-3);
+  }
+  if (hit.evidence.traceId) {
+    const trace = await sentryFetch(`/api/0/organizations/${org}/trace/${hit.evidence.traceId}/`);
+    const spans = Array.isArray(trace.body) ? trace.body : issueList(trace.body);
+    const mini = spans.slice(0, 8).map((span) => {
+      const row = asRecord(span) ?? {};
+      const start = Number(row.start_timestamp ?? row.timestamp ?? 0);
+      const end = Number(row.timestamp ?? row.end_timestamp ?? start);
+      const ms = start && end ? Math.max(0, Math.round((end - start) * (end < 1e12 ? 1000 : 1))) : Number(row["span.duration"] ?? 0);
+      return { name: String(row.description ?? row["span.op"] ?? row.op ?? "span").slice(0, 60), ms: Number.isFinite(ms) ? ms : 0 };
+    });
+    if (mini.length) hit.evidence.spans = mini;
+  }
+}
 
 function suggestion(id: string) {
   if (id === "G11") return "Create a metric monitor on checkout.total_mismatch > 0";
@@ -189,6 +229,7 @@ type SignalHit = {
     detail?: string;
     logLines?: string[];
     metricValue?: number;
+    spans?: Array<{ name: string; ms: number }>;
   };
 };
 
@@ -208,18 +249,30 @@ async function findSignal(
   const local = signals.find((signal) => signal.gremlinId === gremlinId || signal.summary.includes(gremlinId));
   if (gremlinId === "G11") {
     const alert = signals.find((signal) => /metric_alert|event_alert|checkout.total_mismatch/i.test(`${signal.resource} ${signal.summary}`));
-    const rules = await sentryFetch(`/api/0/organizations/${org}/alert-rules/`);
-    const rulesText = JSON.stringify(rules.body ?? "");
-    const monitorReady = rules.ok && rulesText.includes("checkout.total_mismatch");
-    watch(rules);
-    if (alert || (monitorReady && fixAppliedAt)) {
+    const detectors = await sentryFetch(`/api/0/organizations/${org}/detectors/`);
+    watch(detectors);
+    const detectorText = JSON.stringify(detectors.body ?? "");
+    const issues = await sentryFetch(`/api/0/organizations/${org}/issues/?query=${encodeURIComponent("checkout.total_mismatch")}&limit=5&statsPeriod=1h`);
+    watch(issues);
+    const issue = issueList(issues.body).find((row) => JSON.stringify(row).includes("checkout.total_mismatch") || JSON.stringify(row).toLowerCase().includes("mismatch"));
+    if (alert || issue) {
+      const issueId = issue ? String(issue.id ?? "") : undefined;
       return {
         hit: {
           via: "F16",
-          evidence: { detail: alert ? "Metric alert webhook matched" : "Monitor exists and the mismatch metric was emitted after the fix", metricValue: 1 },
+          evidence: {
+            issueId,
+            issueTitle: issue ? String(issue.title ?? "checkout.total_mismatch") : "Metric alert webhook matched",
+            issueUrl: issueId ? `https://${org}.sentry.io/issues/${issueId}/` : undefined,
+            detail: issue ? "Metric monitor opened an issue for checkout.total_mismatch" : "Metric alert webhook matched",
+            metricValue: 1,
+          },
         },
         apiError: false,
       };
+    }
+    if (fixAppliedAt && detectorText.includes("checkout.total_mismatch")) {
+      return { hit: null, apiError };
     }
     return { hit: null, apiError };
   }

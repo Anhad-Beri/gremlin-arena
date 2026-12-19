@@ -218,7 +218,7 @@ function Workspace() {
   const latest = data?.audits?.[data.audits.length - 1];
   const report = latest?.report ? JSON.parse(latest.report) as { rows: Array<{ id: string; name: string; grade: string; why: string; fix: string }>; score: number } : null;
   const latestDrill = data?.drills?.[data.drills.length - 1];
-  const drillReport = latestDrill?.report ? JSON.parse(latestDrill.report) as { steps: Array<{ name: string; ok: boolean; detail: string }>; score: number } : null;
+  const drillReport = latestDrill?.report ? JSON.parse(latestDrill.report) as { steps: Array<{ name: string; result?: string; ok?: boolean; detail: string; url?: string }>; score: number } : null;
   if (!data) return <Shell><p>Loading workspace…</p></Shell>;
   return (
     <Shell>
@@ -233,28 +233,33 @@ function Workspace() {
         </div>
       </div>
       <label className="mt-4 flex items-center gap-2 text-[13px]"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> I understand this sends labeled gremlin-drill events.</label>
+      {data.auditProgress && <p className="mt-3 text-[13px] text-[var(--cyan)]">{data.auditProgress}</p>}
+      {drillReport && (
+        <section className="mt-6">
+          <h2 className="text-[16px]">Pipeline drill <span className="mono text-[var(--lime)]">{drillReport.score}</span></h2>
+          <ul className="mt-3 space-y-2">
+            {drillReport.steps.map((step) => {
+              const result = step.result ?? (step.ok ? "Pass" : "Fail");
+              return (
+                <li key={step.name} className="hairline px-3 py-2 text-[13px]">
+                  <span className="mono" style={{ color: result === "Pass" ? "var(--lime)" : result === "Skipped" ? "var(--muted)" : "var(--amber)" }}>{result}</span> {step.name} — {step.detail}
+                  {step.url && <> <a className="text-[var(--cyan)]" href={step.url} target="_blank" rel="noreferrer">Open in Sentry</a></>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {(report?.rows ?? GREMLINS.map((gremlin) => ({ id: gremlin.id, name: gremlin.name, grade: "Blind", why: "Run the audit.", fix: gremlin.signal }))).map((row) => (
+        {(report?.rows ?? GREMLINS.map((gremlin) => ({ id: gremlin.id, name: gremlin.name, grade: "Not checked yet", why: "Run the audit to check this capability in the connected org.", fix: gremlin.attack }))).map((row) => (
           <article key={row.id} className="hairline p-3">
-            <div className="flex items-center justify-between"><p className="font-medium">{row.name}</p><span className="mono text-[12px]" style={{ color: row.grade === "Covered" ? "var(--lime)" : row.grade === "Partial" ? "var(--amber)" : "var(--red)" }}>{row.grade}</span></div>
+            <div className="flex items-center justify-between"><p className="font-medium">{row.name}</p><span className="mono text-[12px]" style={{ color: row.grade === "Covered" ? "var(--lime)" : row.grade === "Partial" || row.grade === "Unknown" ? "var(--amber)" : row.grade === "Not checked yet" ? "var(--muted)" : "var(--red)" }}>{row.grade}</span></div>
             <p className="mt-2 text-[13px] text-[var(--muted)]">{row.why}</p>
             <p className="mt-2 text-[12px]">{row.fix}</p>
           </article>
         ))}
       </div>
       {latest && <p className="mt-4 text-[13px]">Share link: <Link className="text-[var(--cyan)]" to={`/share/${latest.shareToken}`}>/share/{latest.shareToken}</Link></p>}
-      {drillReport && (
-        <section className="mt-6">
-          <h2 className="text-[16px]">Pipeline drill <span className="mono text-[var(--lime)]">{drillReport.score}</span></h2>
-          <ul className="mt-3 space-y-2">
-            {drillReport.steps.map((step) => (
-              <li key={step.name} className="hairline px-3 py-2 text-[13px]">
-                <span className="mono" style={{ color: step.ok ? "var(--lime)" : "var(--amber)" }}>{step.ok ? "pass" : "gap"}</span> {step.name} — {step.detail}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
       <div className="mt-6 flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => void enqueue({ secret, gremlinId: "G01" })}>Live fire: tagged error</Button>
         <Button variant="outline" onClick={() => void kill({ secret, killed: !data.killed })}>{data.killed ? "Release kill switch" : "Kill switch"}</Button>
@@ -343,6 +348,8 @@ function RaidLive() {
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState("Issue");
   const [question, setQuestion] = useState("What was the slowest detection?");
+  const [fixNote, setFixNote] = useState("");
+  const [fixUrl, setFixUrl] = useState("");
   const [now, setNow] = useState(Date.now());
   const seen = useMemo(() => new Set<string>(), []);
   useEffect(() => {
@@ -356,6 +363,22 @@ function RaidLive() {
     }
   }, [raidId]);
   useClientGremlins(raidId, data?.runs);
+  useEffect(() => {
+    const rage = data?.runs.find((run) => run.gremlinId === "G09" && run.state === "landed" && /Anchor HTTP|ANCHOR_API_KEY|public WEB_URL/i.test(run.evidence?.detail ?? ""));
+    if (!rage || !raidId) return;
+    const frame = document.getElementById("rage-fallback") as HTMLIFrameElement | null;
+    const click = () => {
+      const button = frame?.contentDocument?.querySelector("button.apply-coupon") as HTMLButtonElement | null;
+      button?.click();
+    };
+    let count = 0;
+    const timer = setInterval(() => {
+      click();
+      count += 1;
+      if (count >= 8) clearInterval(timer);
+    }, 180);
+    return () => clearInterval(timer);
+  }, [raidId, data?.runs]);
   useEffect(() => {
     for (const run of data?.runs ?? []) {
       if (run.state === "detected" && !seen.has(run._id)) {
@@ -422,10 +445,14 @@ function RaidLive() {
                     </span>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {STEP_LABELS.map((label, step) => (
+                    {run.state === "inconclusive" ? (
+                      <span className="mono text-[11px] text-[var(--red)]">Attack failed</span>
+                    ) : STEP_LABELS.map((label, step) => (
                       <span key={label} className="mono text-[11px]" style={{ color: step === index ? "var(--cyan)" : step < index ? "var(--lime)" : "var(--muted)" }}>{label}</span>
                     ))}
                   </div>
+                  {run.evidence?.seerRootCause && run.state === "detected" && !run.evidence.seerRootCause.startsWith("Seer did not") && <p className="mt-1 text-[12px] text-[var(--muted)]">Seer wrote a root cause.</p>}
+                  {run.state === "detected" && !run.evidence?.seerRootCause && <p className="mt-1 text-[12px] text-[var(--muted)]">Seer analysing…</p>}
                   <p className="mono mt-2 text-[12px]">TTD {run.ttdMs != null ? `${(run.ttdMs / 1000).toFixed(1)}s` : listening != null ? `${listening.toFixed(0)}s` : "—"}</p>
                 </button>
               </li>
@@ -442,38 +469,61 @@ function RaidLive() {
           </ol>
           <form className="mt-4 space-y-2" onSubmit={async (event: FormEvent) => { event.preventDefault(); await ask({ raidId: id, question }); }}>
             <p className="text-[13px]">Incident Copilot</p>
-            {data.messages.map((message) => <p key={message._id} className="text-[13px]"><span className="text-[var(--cyan)]">{message.role}: </span>{message.body}</p>)}
+            <div className="flex flex-wrap gap-2">
+              {["Why was Molasses slow?", "How do I fix the blind spot?", "Summarize this raid"].map((chip) => (
+                <button key={chip} type="button" className="rounded-full border px-2 py-1 text-[11px]" onClick={() => setQuestion(chip)}>{chip}</button>
+              ))}
+            </div>
+            {data.messages.map((message) => <p key={message._id} className="whitespace-pre-wrap text-[13px]"><span className="text-[var(--cyan)]">{message.role}: </span>{message.body}</p>)}
             <input className="w-full rounded-lg border bg-transparent px-3 py-2" value={question} onChange={(event) => setQuestion(event.target.value)} />
             <Button type="submit" variant="outline">Ask</Button>
           </form>
         </aside>
       </div>
+      {data.runs.some((run) => run.gremlinId === "G09" && run.state === "landed" && /Anchor HTTP|ANCHOR_API_KEY|public WEB_URL/i.test(run.evidence?.detail ?? "")) && (
+        <section className="hairline mt-4 p-3">
+          <p className="text-[13px]">Running in your browser: Anchor unavailable. {data.runs.find((run) => run.gremlinId === "G09")?.evidence?.detail}</p>
+          <iframe id="rage-fallback" title="Demo target rage click" src={`/shop?raid=${raidId}`} className="mt-2 h-64 w-full rounded-lg border" />
+        </section>
+      )}
       {picked && (
-        <section className="hairline mt-4 p-4">
+        <aside className="fixed inset-y-0 right-0 z-40 w-full max-w-md overflow-auto border-l bg-[var(--surface)] p-4 shadow-xl">
+          <div className="mb-3 flex items-center justify-between">
+            <p className="font-medium">Evidence</p>
+            <button type="button" onClick={() => setSelected(null)}>Close</button>
+          </div>
           <div className="mb-3 flex flex-wrap gap-2">
             {["Issue", "Trace", "Replay", "Logs", "Metrics", "Seer"].map((name) => (
               <button key={name} type="button" className="mono text-[12px]" style={{ color: tab === name ? "var(--text)" : "var(--muted)" }} onClick={() => setTab(name)}>{name}</button>
             ))}
           </div>
-          {tab === "Issue" && <p>{picked.evidence?.issueTitle || picked.diagnosis || picked.evidence?.detail || "No issue yet."}</p>}
-          {tab === "Trace" && <p className="mono text-[13px]">{picked.evidence?.traceId ?? "No trace id yet."}</p>}
-          {tab === "Replay" && <p className="mono text-[13px]">{picked.evidence?.replayId ? `Replay ${picked.evidence.replayId}` : "No replay id yet."}</p>}
-          {tab === "Logs" && <p>{picked.evidence?.logLines?.join(" · ") || "No log lines stored."}</p>}
-          {tab === "Metrics" && <p className="mono">{picked.evidence?.metricValue ?? "—"}</p>}
+          {tab === "Issue" && <p>{picked.evidence?.issueTitle || picked.diagnosis || picked.evidence?.detail || "No issue stored for this lane."} {picked.evidence?.issueUrl && <a className="text-[var(--cyan)]" href={picked.evidence.issueUrl} target="_blank" rel="noreferrer">Open in Sentry</a>}</p>}
+          {tab === "Trace" && <div className="mono text-[13px]">{picked.evidence?.traceId ? <><p>{picked.evidence.traceId}</p><a className="text-[var(--cyan)]" href={`https://anhad-beri.sentry.io/explore/traces/trace/${picked.evidence.traceId}/`} target="_blank" rel="noreferrer">Open trace</a><ul className="mt-2">{(picked.evidence.spans ?? []).map((span) => <li key={span.name}>{span.name} · {span.ms}ms</li>)}</ul></> : "No trace id on the stored event."}</div>}
+          {tab === "Replay" && <p className="mono text-[13px]">{picked.evidence?.replayId ? <a className="text-[var(--cyan)]" href={`https://anhad-beri.sentry.io/replays/${picked.evidence.replayId}/`} target="_blank" rel="noreferrer">Open replay {picked.evidence.replayId}</a> : "No replay id on this lane."}</p>}
+          {tab === "Logs" && <p>{picked.evidence?.logLines?.join(" · ") || "No log lines were stored on the event."}</p>}
+          {tab === "Metrics" && <p className="mono">{picked.evidence?.metricValue ?? "No metric value stored."}</p>}
           {tab === "Seer" && <p>{picked.evidence?.seerRootCause ?? "Seer has not written a root cause yet."}</p>}
           {picked.state !== "detected" && play && (
             <div className="mt-4 space-y-2 text-[13px]">
               <p>{picked.diagnosis || play.what}</p>
               <p className="text-[var(--muted)]">{picked.why || play.why}</p>
               <ol className="list-decimal pl-5">{(picked.fixHow ? [picked.fixHow] : play.steps).map((step) => <li key={step}>{step}</li>)}</ol>
-              {play.snippet && <pre className="mono overflow-auto rounded-lg bg-[var(--surface-2)] p-3 text-[12px]">{play.snippet}</pre>}
-              <div className="flex gap-2">
-                <Button onClick={() => void fix({ runId: picked._id, gremlinId: picked.gremlinId, raidId: id })}>Fix it for me</Button>
-                <Button variant="outline" onClick={() => void rerun({ runId: picked._id, raidId: id, gremlinId: picked.gremlinId })}>Re-run this gremlin</Button>
-              </div>
+              {["G02", "G07", "G11"].includes(picked.gremlinId) ? (
+                <Button onClick={async () => {
+                  setFixNote("Creating monitor…");
+                  setFixUrl("");
+                  const result = await fix({ runId: picked._id, gremlinId: picked.gremlinId, raidId: id });
+                  setFixNote(result.detail);
+                  setFixUrl(result.url ?? "");
+                }}>Fix it for me</Button>
+              ) : (
+                <Button variant="outline" onClick={() => void rerun({ runId: picked._id, raidId: id, gremlinId: picked.gremlinId })}>Retry</Button>
+              )}
+              {fixNote && <p>{fixNote} {fixUrl && <a className="text-[var(--cyan)]" href={fixUrl} target="_blank" rel="noreferrer">Open monitor</a>}</p>}
+              {fixUrl && <Button variant="outline" onClick={() => void rerun({ runId: picked._id, raidId: id, gremlinId: picked.gremlinId })}>Re-run {picked.gremlinId === "G11" ? "Silent Saboteur" : "this gremlin"}</Button>}
             </div>
           )}
-        </section>
+        </aside>
       )}
       {data.raid.status === "done" && (
         <div className="mt-4 hairline p-4">
@@ -563,25 +613,27 @@ function Report() {
 }
 
 function Coverage() {
-  const rows = useQuery(api.coverage.list, {});
-  const seen = new Map((rows ?? []).map((row) => [row.featureId, row.lastVerifiedAt]));
+  const check = useAction(api.coverageLive.check);
+  const [rows, setRows] = useState<Array<{ id: string; name: string; state: string; detail: string; href: string; checkedAt: number }> | null>(null);
+  useEffect(() => {
+    void check({}).then(setRows).catch(() => setRows([]));
+  }, [check]);
   return (
     <Shell>
       <h1 className="text-[28px]">Sentry coverage</h1>
+      <p className="mt-2 text-[13px] text-[var(--muted)]">Verified live only when Sentry returned evidence on this page load.</p>
       <ul className="mt-6 space-y-2">
-        {SENTRY_FEATURES.map((feature) => {
-          const when = seen.get(feature.id);
-          return (
-            <li key={feature.id} className="hairline flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-              <div>
-                <p className="mono text-[12px] text-[var(--cyan)]">{feature.id}</p>
-                <p>{feature.name}</p>
-                <p className="text-[12px] text-[var(--muted)]">{feature.usedFor} · {feature.gremlins}</p>
-              </div>
-              <span className="mono text-[12px]" style={{ color: when ? "var(--lime)" : "var(--muted)" }}>{when ? "verified" : "not yet"}</span>
-            </li>
-          );
-        })}
+        {(rows ?? SENTRY_FEATURES.map((feature) => ({ id: feature.id, name: feature.name, state: "Checking", detail: "Asking Sentry…", href: "", checkedAt: 0 }))).map((feature) => (
+          <li key={feature.id} className="hairline flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <div>
+              <p className="mono text-[12px] text-[var(--cyan)]">{feature.id}</p>
+              <p>{feature.name}</p>
+              <p className="text-[12px] text-[var(--muted)]">{feature.detail}</p>
+              {feature.href && <a className="text-[12px] text-[var(--cyan)]" href={feature.href} target="_blank" rel="noreferrer">Source</a>}
+            </div>
+            <span className="mono text-[12px]" style={{ color: feature.state === "Verified live" ? "var(--lime)" : "var(--muted)" }}>{feature.state}</span>
+          </li>
+        ))}
       </ul>
     </Shell>
   );

@@ -42,7 +42,7 @@ export function initSentry() {
 
 export async function flushSentry() {
   try {
-    await Sentry.flush(2000);
+    await Sentry.flush(5000);
   } catch {
     // short-lived Convex actions must not fail the raid if the transport times out
   }

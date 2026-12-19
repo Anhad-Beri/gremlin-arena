@@ -79,8 +79,8 @@ app.post("/commander", async (c) => {
 
 app.post("/copilot", async (c) => {
   if (!authorized(c.req.header("authorization"))) return c.json({ error: "unauthorized" }, 401);
-  const body = (await c.req.json()) as { question?: string; raidId?: string };
-  return c.json(await runCopilot(body.question ?? "What happened?", body.raidId ?? "raid"));
+  const body = (await c.req.json()) as { question?: string; raidId?: string; raidSummary?: string };
+  return c.json(await runCopilot(body.question ?? "What happened?", body.raidId ?? "raid", body.raidSummary ?? ""));
 });
 
 app.post("/gremlins/:id/attack", async (c) => {

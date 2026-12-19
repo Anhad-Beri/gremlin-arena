@@ -7,6 +7,30 @@ import { scrubString } from "../packages/shared/src/scrub";
 
 const http = httpRouter();
 
+const BROWSER_ORIGINS = new Set([
+  "https://gremlin-arena.vercel.app",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+]);
+
+function corsHeaders(request: Request) {
+  const origin = request.headers.get("Origin") ?? "";
+  const allow = BROWSER_ORIGINS.has(origin) ? origin : "https://gremlin-arena.vercel.app";
+  return {
+    "Access-Control-Allow-Origin": allow,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  };
+}
+
+function withCors(request: Request, response: Response) {
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(corsHeaders(request))) headers.set(key, value);
+  return new Response(response.body, { status: response.status, headers });
+}
+
 function allowedProjects() {
   const fromEnv = (process.env.SENTRY_PROJECT_IDS ?? "")
     .split(",")
@@ -20,6 +44,12 @@ function allowedProjects() {
 
 http.route({
   path: "/sentry/tunnel",
+  method: "OPTIONS",
+  handler: httpAction(async (_ctx, request) => new Response(null, { status: 204, headers: corsHeaders(request) })),
+});
+
+http.route({
+  path: "/sentry/tunnel",
   method: "POST",
   handler: httpAction(async (_ctx, request) => {
     // SENTRY:F20-tunnel
@@ -30,16 +60,16 @@ http.route({
     try {
       dsn = String((JSON.parse(header) as { dsn?: string }).dsn ?? "");
     } catch {
-      return new Response("bad envelope", { status: 400 });
+      return withCors(request, new Response("bad envelope", { status: 400 }));
     }
     const target = tunnelEnvelopeUrl(dsn, allowedProjects());
-    if (!target) return new Response("dsn not allowed", { status: 403 });
+    if (!target) return withCors(request, new Response("dsn not allowed", { status: 403 }));
     const upstream = await fetch(target, {
       method: "POST",
       headers: { "Content-Type": "application/x-sentry-envelope" },
       body,
     });
-    return new Response(await upstream.text(), { status: upstream.status });
+    return withCors(request, new Response(await upstream.text(), { status: upstream.status }));
   }),
 });
 

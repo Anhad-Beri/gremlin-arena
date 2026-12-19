@@ -17,3 +17,13 @@ export const add = internalMutation({
     await ctx.db.insert("copilotMessages", { raidId: args.raidId, role: args.role, body: args.body.slice(0, 4000), createdAt: Date.now() });
   },
 });
+
+export const replaceLast = internalMutation({
+  args: { raidId: v.id("raids"), body: v.string() },
+  handler: async (ctx, args) => {
+    const rows = await ctx.db.query("copilotMessages").withIndex("by_raid", (q) => q.eq("raidId", args.raidId)).collect();
+    const last = rows.filter((row) => row.role === "assistant").at(-1);
+    if (last) await ctx.db.patch(last._id, { body: args.body.slice(0, 4000) });
+    else await ctx.db.insert("copilotMessages", { raidId: args.raidId, role: "assistant", body: args.body.slice(0, 4000), createdAt: Date.now() });
+  },
+});

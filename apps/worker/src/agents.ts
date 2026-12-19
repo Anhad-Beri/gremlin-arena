@@ -107,35 +107,55 @@ export async function runCommander(goal: string, gremlinIds: string[]) {
   return { plan: result.text || gremlinIds.join(", ") };
 }
 
-export async function runCopilot(question: string, raidId: string) {
+export async function runCopilot(question: string, raidId: string, raidSummary = "") {
   // SENTRY:F26-sentry-mcp
   Sentry.setConversationId(`copilot-${raidId}`);
-  if (!process.env.SENTRY_ACCESS_TOKEN || !process.env.XAI_API_KEY) {
-    return {
-      answer: "Copilot needs SENTRY_ACCESS_TOKEN and XAI_API_KEY. The remote Sentry MCP server is wired read-only at https://mcp.sentry.dev/mcp?skills=inspect.",
-    };
+  const toolsUsed: string[] = [];
+  const grounded = raidSummary || "No raid summary was provided.";
+  if (!process.env.XAI_API_KEY) {
+    return { answer: `The model is unavailable: XAI_API_KEY is not set on the worker. From this raid: ${grounded}`, tools: toolsUsed };
   }
-  const mcp = new MCPClient({
-    id: `copilot-${raidId}`,
-    servers: {
-      sentry: {
-        url: new URL("https://mcp.sentry.dev/mcp?skills=inspect"),
-        requestInit: { headers: { Authorization: `Sentry-Bearer ${process.env.SENTRY_ACCESS_TOKEN}` } },
+  let tools: Record<string, unknown> = {};
+  let mcpNote = "";
+  let mcp: MCPClient | undefined;
+  if (!process.env.SENTRY_ACCESS_TOKEN) {
+    mcpNote = "Sentry MCP unreachable: SENTRY_ACCESS_TOKEN is not set on the worker.";
+  } else {
+    mcp = new MCPClient({
+      id: `copilot-${raidId}-${Date.now()}`,
+      servers: {
+        sentry: {
+          url: new URL("https://mcp.sentry.dev/mcp?skills=inspect"),
+          requestInit: { headers: { Authorization: `Sentry-Bearer ${process.env.SENTRY_ACCESS_TOKEN}` } },
+        },
       },
-    },
-  });
+    });
+    try {
+      tools = await mcp.listTools();
+      toolsUsed.push(...Object.keys(tools).slice(0, 8));
+    } catch (error) {
+      mcpNote = `Sentry MCP unreachable: ${error instanceof Error ? error.message : "connection failed"}`;
+      tools = {};
+    }
+  }
   try {
-    const tools = await mcp.listTools();
     const agent = new Agent({
       id: "incident-copilot",
       name: "Incident Copilot",
-      instructions: "Answer questions about a Gremlin Arena raid using Sentry tools. Be brief. Do not change anything in Sentry.",
+      instructions: "Answer from the raid summary first. Use Sentry tools only to confirm. Be brief. Do not change anything in Sentry. If a tool fails, say so and still answer from the raid summary.",
       model: modelId(),
-      tools,
+      tools: tools as never,
     });
-    const result = await agent.generate(`Raid ${raidId}. ${question}`, { maxSteps: 4 });
-    return { answer: result.text || "No answer." };
+    const result = await agent.generate(`Raid ${raidId}. ${question}\n\nRaid data:\n${grounded}`, { maxSteps: 6 });
+    const text = result.text?.trim();
+    const prefix = mcpNote ? `${mcpNote} ` : "";
+    return { answer: `${prefix}${text || "The model returned no text. Raid data: " + grounded}`.slice(0, 3500), tools: toolsUsed };
+  } catch (error) {
+    return {
+      answer: `${mcpNote ? mcpNote + " " : ""}The model call failed: ${error instanceof Error ? error.message : "unknown error"}. From this raid: ${grounded}`.slice(0, 3500),
+      tools: toolsUsed,
+    };
   } finally {
-    await mcp.disconnect().catch(() => undefined);
+    await mcp?.disconnect().catch(() => undefined);
   }
 }

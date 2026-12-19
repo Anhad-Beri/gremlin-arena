@@ -25,12 +25,28 @@ async function post(pathname: string, body: unknown) {
 
 async function main() {
   // SENTRY:F15-uptime SENTRY:F27-cli SENTRY:F28-dashboards SENTRY:F29-ownership SENTRY:F30-convex-native
-  const alertsDir = path.join(root, "sentry", "alerts");
-  if (fs.existsSync(alertsDir)) {
-    for (const file of fs.readdirSync(alertsDir)) {
-      const body = JSON.parse(fs.readFileSync(path.join(alertsDir, file), "utf8")) as unknown;
-      await post(`/api/0/organizations/${org}/alert-rules/`, body);
+  const monitors = [
+    { name: "Gremlin Arena checkout.total_mismatch", aggregate: "sum(value,checkout.total_mismatch,counter,-)", eventTypes: ["trace_item_metric"], query: "", comparison: 0 },
+    { name: "Gremlin Arena shopbot.tokens", aggregate: "sum(value,shopbot.tokens,counter,-)", eventTypes: ["trace_item_metric"], query: "", comparison: 0 },
+    { name: "Gremlin Arena pricing p95", aggregate: "p95(span.duration)", eventTypes: ["trace_item_span"], query: "span.description:gremlin.molasses", comparison: 3000 },
+  ];
+  for (const monitor of monitors) {
+    if (!token) {
+      console.log(`skip ${monitor.name}: SENTRY_AUTH_TOKEN is not set`);
+      continue;
     }
+    const created = await fetch(`https://sentry.io/api/0/organizations/${org}/projects/gremlin-worker/detectors/`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: monitor.name,
+        type: "metric_issue",
+        dataSources: [{ queryType: 1, dataset: "events_analytics_platform", environment: null, eventTypes: monitor.eventTypes, aggregate: monitor.aggregate, query: monitor.query, timeWindow: 300 }],
+        config: { detectionType: "static", thresholdPeriod: 1 },
+        conditionGroup: { logicType: "any", conditions: [{ type: "gt", comparison: monitor.comparison, conditionResult: 75 }, { type: "lte", comparison: monitor.comparison, conditionResult: 0 }] },
+      }),
+    });
+    console.log(`detector ${monitor.name} -> ${created.status}`);
   }
   const dashboard = path.join(root, "sentry", "dashboards", "resilience.json");
   if (fs.existsSync(dashboard)) {

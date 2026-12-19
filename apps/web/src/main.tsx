@@ -26,7 +26,7 @@ ReactDOM.createRoot(root, {
         <BrowserRouter>
           <Sentry.ErrorBoundary fallback={<p className="p-8">A gremlin got the page. Reload to continue.</p>}>
             <App />
-            <Toaster theme="dark" />
+            <Toaster theme="dark" position="top-right" />
           </Sentry.ErrorBoundary>
         </BrowserRouter>
       </ConvexProvider>

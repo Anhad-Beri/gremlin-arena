@@ -12,6 +12,7 @@ import type * as audit from "../audit.js";
 import type * as copilot from "../copilot.js";
 import type * as copilotActions from "../copilotActions.js";
 import type * as coverage from "../coverage.js";
+import type * as coverageLive from "../coverageLive.js";
 import type * as crons from "../crons.js";
 import type * as cronsNode from "../cronsNode.js";
 import type * as detection from "../detection.js";
@@ -53,6 +54,7 @@ declare const fullApi: ApiFromModules<{
   copilot: typeof copilot;
   copilotActions: typeof copilotActions;
   coverage: typeof coverage;
+  coverageLive: typeof coverageLive;
   crons: typeof crons;
   cronsNode: typeof cronsNode;
   detection: typeof detection;

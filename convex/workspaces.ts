@@ -59,6 +59,7 @@ export const get = query({
       hasWriteToken: Boolean(workspace.writeTokenCipher),
       hasDsn: Boolean(workspace.dsnCipher),
       killed: Boolean(workspace.killed),
+      auditProgress: workspace.auditProgress ?? "",
       audits: audits.map((audit) => ({ id: audit._id, status: audit.status, score: audit.score, shareToken: audit.shareToken, createdAt: audit.createdAt, demo: audit.demo, report: audit.report })),
       drills: drills.map((drill) => ({ id: drill._id, status: drill.status, score: drill.score, drillId: drill.drillId, createdAt: drill.createdAt, demo: drill.demo, report: drill.report })),
     };
@@ -116,6 +117,13 @@ export const byHash = internalQuery({
   args: { secretHash: v.string() },
   handler: async (ctx, args) => {
     return await ctx.db.query("workspaces").withIndex("by_secret", (q) => q.eq("secretHash", args.secretHash)).unique();
+  },
+});
+
+export const setProgress = internalMutation({
+  args: { workspaceId: v.id("workspaces"), progress: v.string() },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.workspaceId, { auditProgress: args.progress });
   },
 });
 

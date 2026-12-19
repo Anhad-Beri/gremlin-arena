@@ -7,7 +7,7 @@ import { action } from "./_generated/server";
 import { flushSentry, initSentry, Sentry } from "./lib/sentry";
 import { decryptSecret } from "./lib/crypto";
 
-type Grade = "Covered" | "Partial" | "Blind";
+type Grade = "Covered" | "Partial" | "Blind" | "Unknown";
 
 async function sentryGet(host: string, token: string, path: string) {
   const res = await fetch(`https://${host}${path}`, { headers: { Authorization: `Bearer ${token}` } });
@@ -18,7 +18,7 @@ async function sentryGet(host: string, token: string, path: string) {
   } catch {
     body = null;
   }
-  return { ok: res.ok, status: res.status, body };
+  return { ok: res.ok, status: res.status, body, text };
 }
 
 function countOf(body: unknown) {
@@ -40,60 +40,127 @@ export const run = action({
         const org = args.demo ? process.env.SENTRY_ORG || "anhad-beri" : workspace.orgSlug;
         const token = args.demo ? process.env.SENTRY_AUTH_TOKEN : workspace.tokenCipher ? await decryptSecret(workspace.tokenCipher) : undefined;
         if (!org || !token) throw new Error(args.demo ? "Demo org token is not configured" : "Add an org slug and a read token first");
+        await ctx.runMutation(internal.workspaces.setProgress, { workspaceId: workspace._id, progress: "Checking 1 of 18: projects…" });
+
         const projects = await sentryGet(host, token, `/api/0/organizations/${org}/projects/`);
-        const issues = await sentryGet(host, token, `/api/0/organizations/${org}/issues/?statsPeriod=7d&limit=5`);
+        const projectSlug = Array.isArray(projects.body) ? String((projects.body[0] as { slug?: string })?.slug ?? "") : "";
+        const project = projectSlug ? await sentryGet(host, token, `/api/0/projects/${org}/${projectSlug}/`) : { ok: false, status: 0, body: null, text: "" };
+        const issues = await sentryGet(host, token, `/api/0/organizations/${org}/issues/?statsPeriod=7d&limit=20`);
+        const nPlusOne = await sentryGet(host, token, `/api/0/organizations/${org}/issues/?statsPeriod=7d&limit=5&query=${encodeURIComponent("N+1")}`);
         const replays = await sentryGet(host, token, `/api/0/organizations/${org}/replays/?statsPeriod=7d&per_page=5`);
+        const rage = await sentryGet(host, token, `/api/0/organizations/${org}/replays/?statsPeriod=7d&per_page=5&query=${encodeURIComponent("count_rage_clicks:>0")}`);
         const monitors = await sentryGet(host, token, `/api/0/organizations/${org}/monitors/`);
-        const alerts = await sentryGet(host, token, `/api/0/organizations/${org}/alert-rules/`);
+        const detectors = await sentryGet(host, token, `/api/0/organizations/${org}/detectors/`);
         const spans = await sentryGet(host, token, `/api/0/organizations/${org}/events/?dataset=spans&statsPeriod=7d&per_page=1&field=id`);
         const logs = await sentryGet(host, token, `/api/0/organizations/${org}/events/?dataset=logs&statsPeriod=7d&per_page=1&field=id`);
-        const alertText = JSON.stringify(alerts.body ?? "");
-        const signals = {
-          issues: issues.ok && countOf(issues.body) > 0,
-          spans: spans.ok && countOf(spans.body) > 0,
-          replays: replays.ok && countOf(replays.body) > 0,
-          logs: logs.ok && countOf(logs.body) > 0,
-          monitors: monitors.ok && countOf(monitors.body) > 0,
-          alerts: alerts.ok && countOf(alerts.body) > 0,
-          projects: projects.ok ? countOf(projects.body) : 0,
-        };
-        const rows = GREMLINS.map((gremlin) => {
-          let grade: Grade = "Blind";
-          let why = "No matching telemetry showed up in the last 7 days.";
-          if (gremlin.detector.kind === "issue" && signals.issues) {
-            grade = "Covered";
-            why = "Issues are arriving.";
-          } else if ((gremlin.detector.kind === "span" || gremlin.detector.kind === "profile") && signals.spans) {
-            grade = gremlin.id === "G02" && !alertText.includes("p95") ? "Partial" : "Covered";
-            why = grade === "Partial" ? "Spans arrive, but no latency monitor was found." : "Spans are arriving.";
-          } else if (gremlin.detector.kind === "replay" && signals.replays) {
-            grade = "Covered";
-            why = "Session replays are arriving.";
-          } else if (gremlin.detector.kind === "log" && signals.logs) {
-            grade = "Covered";
-            why = "Logs are searchable.";
-          } else if (gremlin.detector.kind === "cron" && signals.monitors) {
-            grade = "Covered";
-            why = "Cron monitors exist.";
-          } else if (gremlin.id === "G11") {
-            grade = alertText.includes("checkout.total_mismatch") ? "Covered" : "Blind";
-            why = grade === "Blind" ? "A silent metric needs a monitor or it never pages anyone." : "A mismatch monitor exists.";
-          } else if (gremlin.detector.kind === "metric" && signals.spans) {
-            grade = "Partial";
-            why = "Tracing is on. A custom metric monitor was not confirmed.";
+        const feedback = await sentryGet(host, token, `/api/0/organizations/${org}/issues/?statsPeriod=7d&limit=5&query=${encodeURIComponent("issue.category:feedback")}`);
+        const profiles = await sentryGet(host, token, `/api/0/organizations/${org}/events/?dataset=profileFunctions&statsPeriod=7d&per_page=1&field=id`);
+        const detectorText = detectors.ok ? JSON.stringify(detectors.body) : "";
+        const projectText = project.ok ? JSON.stringify(project.body) : "";
+        const issueText = issues.ok ? JSON.stringify(issues.body) : "";
+
+        const rows = [];
+        for (const [index, gremlin] of GREMLINS.entries()) {
+          await ctx.runMutation(internal.workspaces.setProgress, {
+            workspaceId: workspace._id,
+            progress: `Checking ${index + 1} of 18: ${gremlin.name}…`,
+          });
+          let grade: Grade = "Unknown";
+          let why = "The API response was not enough to grade this check.";
+          if (!projects.ok) {
+            why = `Project list failed with HTTP ${projects.status}.`;
+          } else if (gremlin.id === "G03") {
+            if (nPlusOne.ok && countOf(nPlusOne.body) > 0) {
+              grade = "Covered";
+              why = "An N+1 performance issue is present in the last 7 days.";
+            } else if (spans.ok && countOf(spans.body) > 0) {
+              grade = "Unknown";
+              why = "Spans are arriving, but no N+1 issue was found. Run a raid to prove the detector fires.";
+            } else {
+              grade = "Blind";
+              why = "No spans and no N+1 issue in the last 7 days.";
+            }
+          } else if (gremlin.id === "G16") {
+            if (/dataScrubber|scrubIPAddresses|sensitiveFields|relayPiiConfig/i.test(projectText)) {
+              const scrubOn = /"dataScrubber"\s*:\s*true/.test(projectText) || /sensitiveFields/.test(projectText);
+              grade = scrubOn ? "Partial" : "Blind";
+              why = scrubOn ? "Project scrubbing settings are on. The drill reads a stored event back to confirm [Filtered]." : "Project settings do not show data scrubbing enabled.";
+            } else {
+              grade = "Unknown";
+              why = "Project settings did not include scrubbing fields. Run the drill to read an event back.";
+            }
+          } else if (gremlin.id === "G17") {
+            grade = "Unknown";
+            why = "The API cannot show whether a browser tunnel is configured. A live event through the tunnel is the proof.";
+          } else if (gremlin.detector.kind === "issue" || gremlin.detector.kind === "csp") {
+            if (!issues.ok) {
+              why = `Issue search failed with HTTP ${issues.status}.`;
+            } else if (countOf(issues.body) > 0) {
+              grade = "Partial";
+              why = "Error issues arrived in the last 7 days. That does not prove this specific failure is tagged and alerted.";
+            } else {
+              grade = "Blind";
+              why = "No issues arrived in the last 7 days.";
+            }
+          } else if (gremlin.detector.kind === "span" || gremlin.detector.kind === "profile") {
+            if (gremlin.id === "G15" && profiles.ok && countOf(profiles.body) > 0) {
+              grade = "Covered";
+              why = "Profile data arrived in the last 7 days.";
+            } else if (spans.ok && countOf(spans.body) > 0) {
+              const monitored = gremlin.id === "G02" ? /p95|pricing/i.test(detectorText) : true;
+              grade = monitored ? "Partial" : "Partial";
+              why = gremlin.id === "G02" && !/p95|pricing/i.test(detectorText)
+                ? "Spans arrive, but no p95 monitor was found."
+                : "Spans arrive. A raid is still required to prove this query matches.";
+            } else {
+              grade = spans.ok ? "Blind" : "Unknown";
+              why = spans.ok ? "No spans arrived in the last 7 days." : `Span search failed with HTTP ${spans.status}.`;
+            }
+          } else if (gremlin.detector.kind === "replay") {
+            if (rage.ok && countOf(rage.body) > 0) {
+              grade = "Covered";
+              why = "A replay with rage clicks arrived in the last 7 days.";
+            } else if (replays.ok && countOf(replays.body) > 0) {
+              grade = "Partial";
+              why = "Replays arrive, but none with rage clicks were found.";
+            } else {
+              grade = replays.ok ? "Blind" : "Unknown";
+              why = replays.ok ? "No replays arrived in the last 7 days." : `Replay search failed with HTTP ${replays.status}.`;
+            }
+          } else if (gremlin.detector.kind === "log") {
+            grade = logs.ok && countOf(logs.body) > 0 ? "Covered" : logs.ok ? "Blind" : "Unknown";
+            why = grade === "Covered" ? "Logs are searchable in the last 7 days." : logs.ok ? "No logs arrived in the last 7 days." : `Log search failed with HTTP ${logs.status}.`;
+          } else if (gremlin.detector.kind === "cron") {
+            grade = monitors.ok && countOf(monitors.body) > 0 ? "Covered" : monitors.ok ? "Blind" : "Unknown";
+            why = grade === "Covered" ? "At least one cron monitor exists." : monitors.ok ? "No cron monitors exist." : `Cron monitor list failed with HTTP ${monitors.status}.`;
+          } else if (gremlin.detector.kind === "feedback") {
+            grade = feedback.ok && countOf(feedback.body) > 0 ? "Covered" : feedback.ok ? "Blind" : "Unknown";
+            why = grade === "Covered" ? "A feedback issue arrived in the last 7 days." : feedback.ok ? "No feedback issue arrived in the last 7 days." : `Feedback search failed with HTTP ${feedback.status}.`;
+          } else if (gremlin.detector.kind === "metric" || gremlin.detector.kind === "alert") {
+            const needle = gremlin.id === "G11" ? "checkout.total_mismatch" : gremlin.id === "G13" ? "uptime" : gremlin.detector.query;
+            if (!detectors.ok) {
+              why = `Monitor list failed with HTTP ${detectors.status}.`;
+            } else if (detectorText.includes(needle) || issueText.includes(needle)) {
+              grade = "Covered";
+              why = `A monitor or issue matching ${needle} exists.`;
+            } else {
+              grade = "Blind";
+              why = `No monitor matching ${needle} was found.`;
+            }
           }
-          return { id: gremlin.id, name: gremlin.name, grade, why, fix: gremlin.signal };
-        });
+          rows.push({ id: gremlin.id, name: gremlin.name, grade, why, fix: gremlin.signal, check: gremlin.attack });
+        }
         const covered = rows.filter((row) => row.grade === "Covered").length;
         const partial = rows.filter((row) => row.grade === "Partial").length;
         const score = Math.round((100 * (covered + partial * 0.5)) / rows.length);
-        const report = JSON.stringify({ org, host, signals, rows, score, checkedAt: Date.now() });
+        const report = JSON.stringify({ org, host, rows, score, checkedAt: Date.now() });
         const saved = await ctx.runMutation(internal.workspaces.saveAudit, {
           workspaceId: workspace._id,
           score,
           report,
           demo: Boolean(args.demo),
         });
+        await ctx.runMutation(internal.workspaces.setProgress, { workspaceId: workspace._id, progress: "" });
         Sentry.metrics.distribution("audit.duration_ms", Date.now() - started, { attributes: { demo: String(Boolean(args.demo)) } });
         return { score, shareToken: saved.shareToken, report };
       });

@@ -11,6 +11,9 @@ export const evidenceValidator = v.object({
   metricValue: v.optional(v.number()),
   seerRootCause: v.optional(v.string()),
   seerSolution: v.optional(v.string()),
+  seerStatus: v.optional(v.string()),
+  fixUrl: v.optional(v.string()),
+  spans: v.optional(v.array(v.object({ name: v.string(), ms: v.number() }))),
   detail: v.optional(v.string()),
 });
 
@@ -149,6 +152,7 @@ export default defineSchema({
     agentSecretHash: v.string(),
     agentCipher: v.optional(v.string()),
     killed: v.optional(v.boolean()),
+    auditProgress: v.optional(v.string()),
     createdAt: v.number(),
   }).index("by_secret", ["secretHash"]),
 
