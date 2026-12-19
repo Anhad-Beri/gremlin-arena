@@ -8,11 +8,13 @@ export function scrubString(input: string): string {
 
 export function scrubValue(value: unknown): unknown {
   if (typeof value === "string") return scrubString(value);
+  // Sentry's fmt templates are String objects. Walking their keys would turn the message into "[object Object]".
+  if (value instanceof String) return scrubString(value.toString());
   if (Array.isArray(value)) return value.map((item) => scrubValue(item));
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-      if (/password|secret|token|authorization|cookie|api[_-]?key/i.test(key)) {
+      if (/password|secret|token(?!s)|authorization|cookie|api[_-]?key/i.test(key)) {
         out[key] = "[Filtered]";
       } else {
         out[key] = scrubValue(child);

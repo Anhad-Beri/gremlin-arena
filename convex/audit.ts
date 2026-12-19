@@ -55,9 +55,22 @@ export const run = action({
         const logs = await sentryGet(host, token, `/api/0/organizations/${org}/events/?dataset=logs&statsPeriod=7d&per_page=1&field=id`);
         const feedback = await sentryGet(host, token, `/api/0/organizations/${org}/issues/?statsPeriod=7d&limit=5&query=${encodeURIComponent("issue.category:feedback")}`);
         const profiles = await sentryGet(host, token, `/api/0/organizations/${org}/events/?dataset=profileFunctions&statsPeriod=7d&per_page=1&field=id`);
-        const detectorText = detectors.ok ? JSON.stringify(detectors.body) : "";
+        type Detector = { name?: string; type?: string; enabled?: boolean; projectId?: string | null; workflowIds?: string[] };
+        const detectorRows = Array.isArray(detectors.body) ? detectors.body as Detector[] : [];
+        const activeDetectors = detectorRows.filter((row) => row.enabled !== false);
+        // An issue-stream alert routes every issue in its project, including the ones monitors open.
+        const routed = (row: Detector) =>
+          Boolean(row.workflowIds?.length) ||
+          activeDetectors.some((stream) => stream.type === "issue_stream" && stream.workflowIds?.length && stream.projectId === row.projectId);
+        const gradeMonitor = (label: string, match: (row: Detector) => boolean): { grade: Grade; why: string } => {
+          const on = activeDetectors.filter(match);
+          if (on.some(routed)) return { grade: "Covered", why: `An active monitor for ${label} is connected to an alert.` };
+          if (on.length) return { grade: "Partial", why: `A monitor for ${label} exists, but no alert is connected, so nobody is told.` };
+          if (detectorRows.some(match)) return { grade: "Blind", why: `A monitor for ${label} exists but is switched off.` };
+          return { grade: "Blind", why: `No monitor for ${label} was found.` };
+        };
+        const detectorText = JSON.stringify(activeDetectors);
         const projectText = project.ok ? JSON.stringify(project.body) : "";
-        const issueText = issues.ok ? JSON.stringify(issues.body) : "";
 
         const rows = [];
         for (const [index, gremlin] of GREMLINS.entries()) {
@@ -137,15 +150,15 @@ export const run = action({
             grade = feedback.ok && countOf(feedback.body) > 0 ? "Covered" : feedback.ok ? "Blind" : "Unknown";
             why = grade === "Covered" ? "A feedback issue arrived in the last 7 days." : feedback.ok ? "No feedback issue arrived in the last 7 days." : `Feedback search failed with HTTP ${feedback.status}.`;
           } else if (gremlin.detector.kind === "metric" || gremlin.detector.kind === "alert") {
-            const needle = gremlin.id === "G11" ? "checkout.total_mismatch" : gremlin.id === "G13" ? "uptime" : gremlin.detector.query;
             if (!detectors.ok) {
               why = `Monitor list failed with HTTP ${detectors.status}.`;
-            } else if (detectorText.includes(needle) || issueText.includes(needle)) {
-              grade = "Covered";
-              why = `A monitor or issue matching ${needle} exists.`;
             } else {
-              grade = "Blind";
-              why = `No monitor matching ${needle} was found.`;
+              const needle = gremlin.detector.query;
+              const result = gremlin.id === "G13"
+                ? gradeMonitor("uptime", (row) => String(row.type ?? "").includes("uptime"))
+                : gradeMonitor(needle, (row) => JSON.stringify(row).includes(needle));
+              grade = result.grade;
+              why = result.why;
             }
           }
           rows.push({ id: gremlin.id, name: gremlin.name, grade, why, fix: gremlin.signal, check: gremlin.attack });

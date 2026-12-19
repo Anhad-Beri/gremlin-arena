@@ -41,12 +41,14 @@ export const setChaos = internalMutation({
 });
 
 export const clear = internalMutation({
-  args: { key: v.string() },
+  args: { key: v.string(), force: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const existing = await ctx.db
       .query("flags")
       .withIndex("by_key", (q) => q.eq("key", args.key))
       .unique();
+    // A re-run may have extended the flag. Only the latest schedule clears it.
+    if (!args.force && existing?.expiresAt && existing.expiresAt > Date.now() + 1000) return;
     if (existing) await ctx.db.patch(existing._id, { variant: "off", expiresAt: Date.now(), updatedAt: Date.now() });
   },
 });

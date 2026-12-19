@@ -1,7 +1,7 @@
 "use node";
 
 import { v } from "convex/values";
-import { gremlinById } from "../packages/shared/src/gremlins";
+import { gremlinById, windowFor } from "../packages/shared/src/gremlins";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
 import { flushSentry, initSentry, outgoingTraceHeaders, Sentry, tagGremlin } from "./lib/sentry";
@@ -33,21 +33,23 @@ export const execute = internalAction({
       step: "arming",
       message: `${def.name} arming against ${def.attack}`,
     });
+    const bundle = await ctx.runQuery(internal.runState.bundle, { raidId: args.raidId });
+    const windowMs = windowFor(def, Boolean(bundle?.runs.find((run) => run._id === args.runId)?.fixAppliedAt));
     const chaosKey = CHAOS[args.gremlinId];
     if (chaosKey) {
       await ctx.runMutation(internal.flags.setChaos, {
         key: chaosKey,
         variant: args.gremlinId === "G14" ? "buggy" : "on",
-        ttlMs: def.windowMs,
+        ttlMs: windowMs,
       });
-      await ctx.scheduler.runAfter(def.windowMs, internal.flags.clear, { key: chaosKey });
+      await ctx.scheduler.runAfter(windowMs, internal.flags.clear, { key: chaosKey });
     }
     try {
       await Sentry.startSpan(
         {
           name: "gremlin.execute",
           op: "gremlin",
-          attributes: { "raid.id": args.raidId, "gremlin.id": args.gremlinId, "gremlin.window_ms": def.windowMs },
+          attributes: { "raid.id": args.raidId, "gremlin.id": args.gremlinId, "gremlin.window_ms": windowMs },
         },
         async () => {
           tagGremlin(args.raidId, args.gremlinId);

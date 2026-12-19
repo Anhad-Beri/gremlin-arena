@@ -8,6 +8,8 @@ import { action } from "./_generated/server";
 import { decryptSecret } from "./lib/crypto";
 import { flushSentry, initSentry, Sentry } from "./lib/sentry";
 
+const READ_BACK_MS = 90_000;
+
 type Step = { name: string; result: "Pass" | "Fail" | "Skipped"; detail: string; url?: string };
 
 async function sentryGet(host: string, token: string, path: string) {
@@ -20,6 +22,19 @@ async function sentryGet(host: string, token: string, path: string) {
     body = null;
   }
   return { ok: res.ok, status: res.status, body, text };
+}
+
+const hex = (bytes: number) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+// Logs and metrics use Sentry's batched item envelopes.
+async function sendItems(dsn: string, type: "log" | "trace_metric", item: Record<string, unknown>) {
+  const parsed = parseDsn(dsn);
+  if (!parsed) return { ok: false, status: 0 };
+  const contentType = type === "log" ? "application/vnd.sentry.items.log+json" : "application/vnd.sentry.items.trace-metric+json";
+  const envelope = `${JSON.stringify({ dsn, sent_at: new Date().toISOString() })}\n${JSON.stringify({ type, item_count: 1, content_type: contentType })}\n${JSON.stringify({ items: [item] })}\n`;
+  const url = `https://${parsed.host}/api/${parsed.projectId}/envelope/?sentry_key=${parsed.publicKey}`;
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/x-sentry-envelope" }, body: envelope });
+  return { ok: res.ok, status: res.status };
 }
 
 async function sendEnvelope(dsn: string, itemType: string, payload: Record<string, unknown>) {
@@ -63,24 +78,30 @@ export const run = action({
         const errorId = client.captureException(new Error("Gremlin drill error"), {
           captureContext: { tags: { gremlin_drill: "true", drill_id: drillId }, fingerprint: ["gremlin-drill", drillId] },
         });
-        client.captureMessage("gremlin drill log", "error");
         await client.flush(5000);
 
-        const spanId = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
-        const traceId = crypto.randomUUID().replace(/-/g, "");
+        const traceId = hex(16);
         const now = Date.now() / 1000;
-        await sendEnvelope(dsn, "span", {
-          event_id: crypto.randomUUID().replace(/-/g, ""),
-          span_id: spanId,
-          trace_id: traceId,
+        const attributes = {
+          drill_id: { type: "string", value: drillId },
+          gremlin_drill: { type: "string", value: "true" },
+          "sentry.environment": { type: "string", value: "gremlin-drill" },
+        };
+        await sendEnvelope(dsn, "transaction", {
+          event_id: hex(16),
+          type: "transaction",
+          transaction: "gremlin drill slow span",
+          transaction_info: { source: "custom" },
+          platform: "node",
+          environment: "gremlin-drill",
           start_timestamp: now - 3.2,
           timestamp: now,
-          description: "gremlin drill slow span",
-          op: "http.client",
-          status: "ok",
           tags: { drill_id: drillId, gremlin_drill: "true" },
-          data: { drill_id: drillId },
+          contexts: { trace: { trace_id: traceId, span_id: hex(8), op: "http.client", status: "ok", data: { drill_id: drillId } } },
+          spans: [],
         });
+        await sendItems(dsn, "log", { timestamp: now, trace_id: traceId, level: "error", severity_number: 17, body: `gremlin drill log ${drillId}`, attributes });
+        await sendItems(dsn, "trace_metric", { timestamp: now, trace_id: traceId, name: "gremlin.drill", value: 1, type: "counter", attributes });
         await sendEnvelope(dsn, "feedback", {
           event_id: crypto.randomUUID().replace(/-/g, ""),
           timestamp: new Date().toISOString(),
@@ -99,71 +120,102 @@ export const run = action({
         await client.flush(5000);
         await client.close(2000);
 
-        await new Promise((resolve) => setTimeout(resolve, 4000));
-
-        const issues = await sentryGet(host, token, `/api/0/organizations/${org}/issues/?query=${encodeURIComponent(`drill_id:${drillId}`)}&limit=10`);
-        const issueRows = Array.isArray(issues.body) ? issues.body as Array<{ id?: string; title?: string }> : [];
-        const errorIssue = issueRows.find((row) => String(row.title ?? "").includes("Gremlin drill error"));
+        // Sentry indexes each signal at its own pace, so poll until each one reads back or the deadline passes.
+        const eventsPath = (dataset: string, fields: string[]) =>
+          `/api/0/organizations/${org}/events/?dataset=${dataset}&statsPeriod=1h&per_page=1${fields.map((field) => `&field=${encodeURIComponent(field)}`).join("")}&query=${encodeURIComponent(`drill_id:${drillId}`)}`;
+        const sentAt = Date.now();
+        const after = () => `${Math.round((Date.now() - sentAt) / 1000)}s`;
+        const rowsOf = (body: unknown) => (body && typeof body === "object" && Array.isArray((body as { data?: unknown }).data) ? (body as { data: unknown[] }).data : []);
+        type Issue = { id?: string; title?: string };
+        const waitFor = async <T,>(path: string, pick: (body: unknown) => T | undefined) => {
+          let status = 0;
+          while (Date.now() - sentAt < READ_BACK_MS) {
+            const res = await sentryGet(host, token, path);
+            status = res.status;
+            const value = res.ok ? pick(res.body) : undefined;
+            if (value !== undefined) return { value, status, took: after() };
+            if (status === 401 || status === 403) break;
+            await new Promise((resolve) => setTimeout(resolve, 3000));
+          }
+          return { value: undefined, status, took: after() };
+        };
+        const issuePath = (search: string) => `/api/0/organizations/${org}/issues/?query=${encodeURIComponent(search)}&limit=10`;
+        const issueTitled = (title: string) => (body: unknown) => (Array.isArray(body) ? (body as Issue[]) : []).find((row) => String(row.title ?? "").includes(title));
+        const firstRow = (body: unknown) => rowsOf(body)[0] as Record<string, unknown> | undefined;
+        const [errorHit, spanHit, logHit, metricHit, piiHit, feedbackHit] = await Promise.all([
+          waitFor(issuePath(`drill_id:${drillId}`), issueTitled("Gremlin drill error")),
+          waitFor(eventsPath("spans", ["id", "trace"]), firstRow),
+          waitFor(eventsPath("logs", ["id", "message"]), firstRow),
+          waitFor(eventsPath("tracemetrics", ["id", "metric.name"]), firstRow),
+          waitFor(issuePath(`drill_id:${drillId}`), issueTitled("Gremlin drill pii")),
+          waitFor(issuePath(`issue.category:feedback ${drillId}`), issueTitled(drillId)),
+        ]);
+        const missed = (hit: { status: number; took: string }) => `Sent, but not readable after ${hit.took}. Last search HTTP ${hit.status}.`;
+        const errorIssue = errorHit.value;
         steps.push(errorIssue?.id
-          ? { name: "Error event", result: "Pass", detail: `Issue ${errorIssue.id} contains drill ${drillId}. Event ${errorId}.`, url: issueUrl(String(errorIssue.id)) }
-          : { name: "Error event", result: "Fail", detail: `No issue with drill_id ${drillId} yet. Search HTTP ${issues.status}.` });
-
-        const spans = await sentryGet(host, token, `/api/0/organizations/${org}/events/?dataset=spans&statsPeriod=1h&per_page=5&field=id&field=span.description&query=${encodeURIComponent(`drill_id:${drillId}`)}`);
-        const spanFound = spans.text.includes(drillId) || spans.text.includes("gremlin drill slow span");
-        steps.push(spanFound
-          ? { name: "Slow span", result: "Pass", detail: "A 3.2s span tagged with this drill id was read back.", url: `https://${org}.sentry.io/explore/traces/` }
-          : { name: "Slow span", result: "Fail", detail: `Span read-back did not find drill ${drillId}. HTTP ${spans.status}.` });
-
-        const logs = await sentryGet(host, token, `/api/0/organizations/${org}/events/?dataset=logs&statsPeriod=1h&per_page=5&field=message&query=${encodeURIComponent(`drill_id:${drillId}`)}`);
-        steps.push(logs.ok && (logs.text.includes(drillId) || logs.text.includes("gremlin drill log"))
-          ? { name: "Log", result: "Pass", detail: "The error log was read back from the logs dataset." }
-          : { name: "Log", result: "Fail", detail: `Log read-back missed drill ${drillId}. HTTP ${logs.status}.` });
-
-        const metrics = await sentryGet(host, token, `/api/0/organizations/${org}/events/?dataset=metrics&statsPeriod=1h&per_page=1&field=id`);
-        steps.push({
-          name: "Metric",
-          result: "Skipped",
-          detail: metrics.ok
-            ? "The drill client cannot emit a trace metric through the envelope helper yet. No metric was claimed as sent."
-            : `Metrics dataset HTTP ${metrics.status}. No metric pass was recorded.`,
-        });
+          ? { name: "Error event", result: "Pass", detail: `Became an issue in ${errorHit.took}. Event ${errorId}.`, url: issueUrl(String(errorIssue.id)) }
+          : { name: "Error event", result: "Fail", detail: missed(errorHit) });
+        steps.push(spanHit.value
+          ? { name: "Slow span", result: "Pass", detail: `The 3.2s span was read back in ${spanHit.took}.`, url: `https://${org}.sentry.io/explore/traces/trace/${traceId}/` }
+          : { name: "Slow span", result: "Fail", detail: missed(spanHit) });
+        steps.push(logHit.value
+          ? { name: "Log", result: "Pass", detail: `The error log was read back in ${logHit.took}.` }
+          : { name: "Log", result: "Fail", detail: missed(logHit) });
+        steps.push(metricHit.value
+          ? { name: "Metric", result: "Pass", detail: `The gremlin.drill counter was read back in ${metricHit.took}.` }
+          : { name: "Metric", result: "Fail", detail: missed(metricHit) });
 
         if (!writeToken) {
           steps.push({ name: "Cron check-in", result: "Skipped", detail: "Skipped: needs write token." });
         } else {
+          const slug = `gremlin-${drillId}`;
+          const projectId = parseDsn(dsn)?.projectId;
+          const projects = await sentryGet(host, token, `/api/0/organizations/${org}/projects/`);
+          const project = (Array.isArray(projects.body) ? projects.body as Array<{ id?: string; slug?: string }> : []).find((row) => String(row.id) === projectId)?.slug;
+          const headers = { Authorization: `Bearer ${writeToken}`, "Content-Type": "application/json" };
           const created = await fetch(`https://${host}/api/0/organizations/${org}/monitors/`, {
             method: "POST",
-            headers: { Authorization: `Bearer ${writeToken}`, "Content-Type": "application/json" },
+            headers,
             body: JSON.stringify({
-              name: `gremlin-drill-${drillId}`,
-              slug: `gremlin-drill-${drillId}`,
+              name: slug,
+              slug,
+              project,
               type: "cron_job",
-              config: { schedule: { type: "crontab", value: "0 0 1 1 *" }, checkin_margin: 1, max_runtime: 1, timezone: "UTC" },
+              config: { schedule_type: "crontab", schedule: "0 0 1 1 *", checkin_margin: 1, max_runtime: 1, timezone: "UTC" },
             }),
           });
-          const createdText = await created.text();
-          steps.push(created.ok
-            ? { name: "Cron check-in", result: "Pass", detail: `Temporary monitor gremlin-drill-${drillId} was created.`, url: `https://${org}.sentry.io/crons/` }
-            : { name: "Cron check-in", result: "Fail", detail: `Monitor create HTTP ${created.status}: ${createdText.slice(0, 160)}` });
+          if (!created.ok) {
+            steps.push({ name: "Cron check-in", result: "Fail", detail: `Monitor create HTTP ${created.status}: ${(await created.text()).slice(0, 160)}` });
+          } else {
+            try {
+              await sendEnvelope(dsn, "check_in", { check_in_id: hex(16), monitor_slug: slug, status: "error", environment: "gremlin-drill" });
+              const cronHit = await waitFor(`/api/0/organizations/${org}/monitors/${slug}/checkins/?per_page=1`, (body) => (Array.isArray(body) ? body[0] as { status?: string } | undefined : undefined));
+              steps.push(cronHit.value
+                ? { name: "Cron check-in", result: "Pass", detail: `A temporary monitor recorded a "${cronHit.value.status}" check-in, then was removed.` }
+                : { name: "Cron check-in", result: "Fail", detail: missed(cronHit) });
+            } finally {
+              // Only ever removes the temporary monitor this drill created.
+              await fetch(`https://${host}/api/0/organizations/${org}/monitors/${slug}/`, { method: "DELETE", headers });
+            }
+          }
         }
 
-        const piiIssue = issueRows.find((row) => String(row.title ?? "").includes("Gremlin drill pii"));
+        const piiIssue = piiHit.value;
         if (!piiIssue?.id) {
-          steps.push({ name: "PII leak", result: "Fail", detail: `PII event ${piiId} was not found as an issue, so scrubbing was not verified.` });
+          steps.push({ name: "PII leak", result: "Fail", detail: `PII event ${piiId}: ${missed(piiHit)} Scrubbing was not verified.` });
         } else {
           const latest = await sentryGet(host, token, `/api/0/organizations/${org}/issues/${piiIssue.id}/events/latest/`);
-          const leaked = latest.text.includes("4242 4242 4242 4242") || latest.text.includes("4242424242424242");
-          const filtered = latest.text.includes("[Filtered]") || latest.text.includes("Filtered");
-          steps.push(!leaked && filtered
-            ? { name: "PII leak", result: "Pass", detail: "Stored event has [Filtered] and no raw card number.", url: issueUrl(String(piiIssue.id)) }
-            : { name: "PII leak", result: "Fail", detail: leaked ? "Stored event still contains the test card number." : "Stored event did not show [Filtered].", url: issueUrl(String(piiIssue.id)) });
+          const leaks = [/4242 ?4242 ?4242 ?4242/.test(latest.text) ? "card number" : "", latest.text.includes("drill-user@example.com") ? "email address" : ""].filter(Boolean);
+          steps.push(!latest.ok
+            ? { name: "PII leak", result: "Fail", detail: `Could not read the stored event. HTTP ${latest.status}.`, url: issueUrl(String(piiIssue.id)) }
+            : leaks.length
+              ? { name: "PII leak", result: "Fail", detail: `The stored event still contains the test ${leaks.join(" and ")}. Add it to Sentry's sensitive fields.`, url: issueUrl(String(piiIssue.id)) }
+              : { name: "PII leak", result: "Pass", detail: "The test card and email were both scrubbed from the stored event.", url: issueUrl(String(piiIssue.id)) });
         }
 
-        const feedback = await sentryGet(host, token, `/api/0/organizations/${org}/issues/?query=${encodeURIComponent(drillId)}&limit=10`);
-        const feedbackHit = feedback.text.includes("Gremlin drill feedback") || feedback.text.includes(drillId) && feedback.text.toLowerCase().includes("feedback");
-        steps.push(feedbackHit
-          ? { name: "Feedback", result: "Pass", detail: "A feedback event for this drill id was found." }
-          : { name: "Feedback", result: "Fail", detail: `Feedback read-back did not find drill ${drillId}. HTTP ${feedback.status}.` });
+        steps.push(feedbackHit.value
+          ? { name: "Feedback", result: "Pass", detail: `The feedback reached the inbox in ${feedbackHit.took}.`, url: feedbackHit.value.id ? issueUrl(String(feedbackHit.value.id)) : undefined }
+          : { name: "Feedback", result: "Fail", detail: missed(feedbackHit) });
 
         if (errorIssue?.id) {
           const seer = await fetch(`https://${host}/api/0/organizations/${org}/issues/${errorIssue.id}/autofix/`, {
@@ -173,7 +225,7 @@ export const run = action({
           });
           steps.push(seer.status === 202 || seer.ok
             ? { name: "Seer", result: "Pass", detail: `Seer accepted root-cause analysis for issue ${errorIssue.id}.`, url: issueUrl(String(errorIssue.id)) }
-            : { name: "Seer", result: "Fail", detail: `Seer HTTP ${seer.status}.` });
+            : { name: "Seer", result: "Fail", detail: seer.status === 409 ? "Seer needs the GitHub integration installed in this org before it can run." : `Seer HTTP ${seer.status}.` });
         } else {
           steps.push({ name: "Seer", result: "Skipped", detail: "Skipped: no drill issue id came back, so Seer was not started." });
         }

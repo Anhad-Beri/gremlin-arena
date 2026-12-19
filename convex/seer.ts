@@ -21,12 +21,15 @@ export const trigger = internalAction({
           method: "POST",
           body: JSON.stringify({ step: "root_cause", stopping_point: "root_cause" }),
         });
-        const reason = started.ok ? undefined : `Seer did not start: HTTP ${started.status} ${JSON.stringify(started.body).slice(0, 180)}`;
+        const reason = started.ok
+          ? undefined
+          : started.status === 409
+            ? "Seer could not start: connect GitHub to this Sentry org first."
+            : `Seer did not start: HTTP ${started.status} ${JSON.stringify(started.body).slice(0, 180)}`;
         await ctx.runMutation(internal.seerState.upsert, {
           gremlinRunId: args.gremlinRunId,
           issueId: args.issueId,
           status: started.ok ? "running" : `http_${started.status}`,
-          rootCause: reason,
         });
         if (args.raidId) {
           await ctx.runMutation(internal.events.append, {
@@ -39,7 +42,7 @@ export const trigger = internalAction({
           });
         }
         if (!started.ok) {
-          await ctx.runMutation(internal.seerState.attach, { gremlinRunId: args.gremlinRunId, rootCause: reason ?? "Seer did not start" });
+          await ctx.runMutation(internal.seerState.attach, { gremlinRunId: args.gremlinRunId, status: reason ?? "Seer did not start" });
         }
         if (started.ok) await ctx.scheduler.runAfter(15_000, internal.seer.poll, { gremlinRunId: args.gremlinRunId, issueId: args.issueId, raidId: args.raidId });
       });
@@ -62,10 +65,10 @@ export const poll = internalAction({
         gremlinRunId: args.gremlinRunId,
         issueId: args.issueId,
         status: text ? "root_cause_completed" : attempt >= 8 ? "timed_out" : "polling",
-        rootCause: text ?? (attempt >= 8 ? `Seer did not return a root cause after ${attempt + 1} checks. Last HTTP ${state.status}.` : undefined),
+        rootCause: text,
       });
       if (text) {
-        await ctx.runMutation(internal.seerState.attach, { gremlinRunId: args.gremlinRunId, rootCause: text });
+        await ctx.runMutation(internal.seerState.attach, { gremlinRunId: args.gremlinRunId, rootCause: text, status: "completed" });
         await ctx.runMutation(internal.coverage.mark, { featureId: "F25" });
         if (args.raidId) {
           await ctx.runMutation(internal.events.append, {
@@ -82,7 +85,7 @@ export const poll = internalAction({
       } else if (args.raidId) {
         await ctx.runMutation(internal.seerState.attach, {
           gremlinRunId: args.gremlinRunId,
-          rootCause: `Seer did not return a root cause. Last HTTP ${state.status}.`,
+          status: `Seer did not return a root cause in time. Last HTTP ${state.status}.`,
         });
       }
     } finally {
@@ -102,7 +105,7 @@ export const applyWebhook = internalAction({
       status: args.action,
       rootCause: args.cause ?? row.rootCause,
     });
-    if (args.cause) await ctx.runMutation(internal.seerState.attach, { gremlinRunId: row.gremlinRunId, rootCause: args.cause });
+    if (args.cause) await ctx.runMutation(internal.seerState.attach, { gremlinRunId: row.gremlinRunId, rootCause: args.cause, status: "completed" });
   },
 });
 

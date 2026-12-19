@@ -31,6 +31,7 @@ export default defineSchema({
     startedAt: v.optional(v.number()),
     endedAt: v.optional(v.number()),
     hallOfFame: v.optional(v.boolean()),
+    lastPolledAt: v.optional(v.number()),
   })
     .index("by_status", ["status"])
     .index("by_createdAt", ["createdAt"]),
@@ -54,6 +55,26 @@ export default defineSchema({
   })
     .index("by_raid", ["raidId"])
     .index("by_state", ["state"]),
+
+  fixes: defineTable({
+    raidId: v.optional(v.id("raids")),
+    workspaceId: v.optional(v.id("workspaces")),
+    gremlinRunId: v.optional(v.id("gremlinRuns")),
+    key: v.string(),
+    title: v.string(),
+    change: v.union(v.literal("created"), v.literal("enabled"), v.literal("scrubbing")),
+    project: v.string(),
+    detectorId: v.optional(v.string()),
+    workflowId: v.optional(v.string()),
+    previous: v.optional(v.string()),
+    url: v.string(),
+    status: v.union(v.literal("applied"), v.literal("undone")),
+    createdAt: v.number(),
+    undoneAt: v.optional(v.number()),
+  })
+    .index("by_detector", ["detectorId"])
+    .index("by_raid", ["raidId"])
+    .index("by_workspace", ["workspaceId"]),
 
   sentrySignals: defineTable({
     source: v.union(v.literal("webhook"), v.literal("poll")),

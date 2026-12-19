@@ -31,6 +31,8 @@ Sentry.init({
       matchRoutes,
     }),
     Sentry.replayIntegration({
+      // The raid page embeds the shop in an iframe. Without this both would write to one replay.
+      stickySession: !raidVisit,
       maskAllText: true,
       unmask: [".product-name", ".price"],
       networkDetailAllowUrls: [worker],

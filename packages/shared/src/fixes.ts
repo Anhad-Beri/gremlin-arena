@@ -57,7 +57,7 @@ const PLAYS: Record<string, Record<string, FixPlay>> = {
     true_blind: {
       what: "Order totals diverged and nothing threw. Sentry has the metric, but nobody is told.",
       why: "This is the intentional blind spot until a monitor on checkout.total_mismatch exists.",
-      steps: ["Create a metric monitor: checkout.total_mismatch > 0.", "Re-run Silent Saboteur and confirm the alert."],
+      steps: ["Create a metric monitor for checkout.total_mismatch above 0.", "Re-run Silent Saboteur and confirm the alert."],
       apiFix: "metric-monitor",
     },
   },

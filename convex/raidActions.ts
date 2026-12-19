@@ -28,6 +28,9 @@ export const start = internalAction({
                 commanderPlan = await plan(bundle.raid.goal, bundle.raid.gremlinIds);
               }
               await ctx.runMutation(internal.raids.saveTrace, { raidId: args.raidId, traceId, commanderPlan });
+              if (bundle?.raid.gremlinIds.includes("G11")) {
+                await ctx.runAction(internal.fixes.resetBlindSpot, { raidId: args.raidId }).catch((error: unknown) => Sentry.captureException(error));
+              }
               const runs = bundle?.runs ?? [];
               runs.forEach((run: { _id: import("./_generated/dataModel").Id<"gremlinRuns">; gremlinId: string }, index: number) => {
                 const delay = index * 7000;

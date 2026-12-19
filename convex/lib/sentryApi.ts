@@ -10,7 +10,7 @@ export function sentryOrg() {
 export async function sentryFetch(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: unknown }> {
   const token = process.env.SENTRY_AUTH_TOKEN;
   if (!token) return { ok: false, status: 0, body: { error: "SENTRY_AUTH_TOKEN is not set" } };
-  const res = await fetch(`https://sentry.io${path}`, {
+  const send = () => fetch(`https://sentry.io${path}`, {
     ...init,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -18,6 +18,11 @@ export async function sentryFetch(path: string, init?: RequestInit): Promise<{ o
       ...(init?.headers ?? {}),
     },
   });
+  let res = await send();
+  for (let attempt = 1; res.status === 429 && attempt <= 3; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+    res = await send();
+  }
   const text = await res.text();
   let body: unknown = text.slice(0, 1500);
   try {

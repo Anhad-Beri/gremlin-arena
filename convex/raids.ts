@@ -8,6 +8,7 @@ const rateLimiter = new RateLimiter(components.rateLimiter, {
   raidLaunch: { kind: "fixed window", rate: 8, period: 10 * MINUTE },
   anchorSessions: { kind: "fixed window", rate: 6, period: 60 * MINUTE },
   llmCalls: { kind: "token bucket", rate: 30, period: MINUTE, capacity: 12 },
+  fixCalls: { kind: "fixed window", rate: 20, period: MINUTE },
   workspaceCalls: { kind: "fixed window", rate: 30, period: MINUTE },
 });
 
@@ -120,6 +121,18 @@ export const saveTrace = internalMutation({
       status: "running",
       startedAt: Date.now(),
     });
+  },
+});
+
+// A raid has one poll chain. A second caller inside the lease stops instead of starting another chain.
+export const claimPoll = internalMutation({
+  args: { raidId: v.id("raids") },
+  handler: async (ctx, args) => {
+    const raid = await ctx.db.get(args.raidId);
+    if (!raid) return false;
+    if (raid.lastPolledAt && Date.now() - raid.lastPolledAt < 8_000) return false;
+    await ctx.db.patch(args.raidId, { lastPolledAt: Date.now() });
+    return true;
   },
 });
 

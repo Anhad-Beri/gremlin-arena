@@ -1,6 +1,7 @@
 "use node";
 
 import { SENTRY_FEATURES } from "../packages/shared/src/gremlins";
+import { internal } from "./_generated/api";
 import { action } from "./_generated/server";
 import { sentryFetch, sentryOrg } from "./lib/sentryApi";
 
@@ -9,8 +10,8 @@ const FILES: Record<string, string> = {
   F02: "apps/web/src/main.tsx",
   F03: "apps/web/src/sentry.ts",
   F04: "apps/web/src/sentry.ts",
-  F05: "apps/worker/src/victim/catalog.ts",
-  F06: "convex/shopActions.ts",
+  F05: "apps/worker/src/catalog.ts",
+  F06: "convex/fulfillmentNode.ts",
   F07: "apps/worker/src/agents.ts",
   F08: "apps/web/src/sentry.ts",
   F09: "convex/gremlinActions.ts",
@@ -42,41 +43,62 @@ const FILES: Record<string, string> = {
 
 export const check = action({
   args: {},
-  handler: async () => {
+  handler: async (ctx): Promise<Array<{ id: string; name: string; state: string; detail: string; href: string; checkedAt: number }>> => {
     // SENTRY:F24-rest-api
-    const org = sentryOrg();
-    const issues = await sentryFetch(`/api/0/organizations/${org}/issues/?statsPeriod=24h&limit=5`);
-    const spans = await sentryFetch(`/api/0/organizations/${org}/events/?dataset=spans&statsPeriod=24h&per_page=1&field=id`);
-    const logs = await sentryFetch(`/api/0/organizations/${org}/events/?dataset=logs&statsPeriod=24h&per_page=1&field=id`);
-    const replays = await sentryFetch(`/api/0/organizations/${org}/replays/?statsPeriod=24h&per_page=1`);
-    const monitors = await sentryFetch(`/api/0/organizations/${org}/monitors/`);
-    const detectors = await sentryFetch(`/api/0/organizations/${org}/detectors/`);
-    const webErrors = await sentryFetch(`/api/0/organizations/${org}/events/?dataset=errors&statsPeriod=24h&per_page=1&field=id&query=${encodeURIComponent("project:gremlin-web")}`);
-    const convexErrors = await sentryFetch(`/api/0/organizations/${org}/events/?dataset=errors&statsPeriod=24h&per_page=1&field=id&query=${encodeURIComponent("project:gremlin-convex")}`);
-    const has = (result: { ok: boolean; body: unknown }) => {
-      if (!result.ok) return false;
-      if (Array.isArray(result.body)) return result.body.length > 0;
-      const data = result.body && typeof result.body === "object" ? (result.body as { data?: unknown[] }).data : undefined;
-      return Array.isArray(data) && data.length > 0;
-    };
-    const detectorText = JSON.stringify(detectors.body ?? "");
+    const base = `/api/0/organizations/${sentryOrg()}`;
+    const events = (dataset: string, query: string) => `${base}/events/?dataset=${dataset}&statsPeriod=24h&per_page=1&field=id&query=${encodeURIComponent(query)}`;
+    const issues = (query: string) => `${base}/issues/?statsPeriod=24h&limit=1&query=${encodeURIComponent(query)}`;
+    const probes: Array<[id: string, path: string, evidence: string]> = [
+      ["F01", issues("is:unresolved"), "Issues arrived in the last 24h"],
+      ["F02", events("errors", "project:gremlin-web mechanism:auto.function.react.error_handler"), "The React error handler reported an error in the last 24h"],
+      ["F03", events("spans", "span.op:raid"), "A raid trace arrived in the last 24h"],
+      ["F04", events("spans", "span.op:ui.webvital.*"), "Web vitals from the live site arrived in the last 24h"],
+      ["F05", events("spans", "span.op:[cache.get,cache.put]"), "Cache spans arrived in the last 24h"],
+      ["F06", events("spans", "span.op:[queue.process,queue.publish]"), "Queue spans arrived in the last 24h"],
+      ["F07", events("spans", "span.op:[gen_ai.chat,gen_ai.execute_tool]"), "Model or tool call spans arrived in the last 24h"],
+      ["F08", `${base}/replays/?statsPeriod=24h&per_page=1&query=${encodeURIComponent("count_rage_clicks:>0")}`, "A replay with rage clicks arrived in the last 24h"],
+      ["F09", events("logs", ""), "Logs arrived in the last 24h"],
+      ["F10", events("tracemetrics", "metric.name:gremlin.attack"), "Custom metrics arrived in the last 24h"],
+      ["F11", events("spans", "has:profiler.id"), "Profiled spans arrived in the last 24h"],
+      ["F12", issues("issue.category:feedback"), "User feedback arrived in the last 24h"],
+      ["F14", `${base}/monitors/inventory-sync/checkins/?per_page=1&statsPeriod=24h`, "The inventory-sync cron checked in during the last 24h"],
+      ["F15", `${base}/uptime/`, "An uptime monitor checks the worker every minute"],
+      ["F17", `${base}/releases/?per_page=1`, "Releases are registered"],
+      ["F18", events("errors", "environment:production"), "Events tagged with the production environment arrived in the last 24h"],
+      ["F19", events("errors", "event.type:csp"), "A CSP report arrived in the last 24h"],
+      ["F20", events("spans", "project:gremlin-web"), "The browser reached Sentry through the tunnel in the last 24h"],
+      ["F26", events("spans", "gen_ai.tool.name:sentry_*"), "The copilot called a Sentry MCP tool in the last 24h"],
+      ["F28", `${base}/dashboards/?query=${encodeURIComponent("Gremlin Arena")}`, "The resilience dashboard exists"],
+      ["F31", events("tracemetrics", "metric.name:audit.duration_ms"), "A setup audit ran in the last 24h"],
+      ["F32", events("tracemetrics", "metric.name:gremlin.drill"), "A drill signal was stored in the last 24h"],
+    ];
     const verified = new Map<string, string>();
-    if (has(issues) || has(webErrors)) verified.set("F01", "Error events or issues arrived in the last 24h");
-    if (has(spans)) verified.set("F03", "Spans arrived in the last 24h");
-    if (has(replays)) verified.set("F08", "A replay arrived in the last 24h");
-    if (has(logs)) verified.set("F09", "Logs arrived in the last 24h");
-    if (has(monitors)) verified.set("F14", "A cron monitor exists");
-    if (detectors.ok && detectorText.includes("Gremlin Arena")) verified.set("F16", "A Gremlin Arena monitor exists");
-    if (has(webErrors)) verified.set("F20", "gremlin-web stored an error in the last 24h");
-    if (has(convexErrors)) verified.set("F30", "gremlin-convex stored an error in the last 24h");
+    const failed = new Set<string>();
+    const queue = [...probes];
+    // Sentry allows 15 queries at once for the whole org, and a raid may be running too.
+    await Promise.all(Array.from({ length: 5 }, async () => {
+      for (let probe = queue.shift(); probe; probe = queue.shift()) {
+        const [id, path, evidence] = probe;
+        const result = await sentryFetch(path);
+        const data = Array.isArray(result.body) ? result.body : (result.body as { data?: unknown[] } | null)?.data;
+        if (!result.ok) failed.add(id);
+        else if (Array.isArray(data) && data.length > 0) verified.set(id, evidence);
+      }
+    }));
+    const detectors = await sentryFetch(`${base}/detectors/`);
+    if (detectors.ok && JSON.stringify(detectors.body).includes("Gremlin Arena")) verified.set("F16", "The arena has created a monitor in this org");
+    if (verified.size) verified.set("F24", "This page was just filled in from Sentry's API");
+    const own: string[] = await ctx.runQuery(internal.coverage.ownEvidence, { since: Date.now() - 24 * 60 * 60_000 });
+    if (own.includes("F23")) verified.set("F23", "A signed Sentry webhook arrived in the last 24h");
+    if (own.includes("F25")) verified.set("F25", "Seer wrote a root cause in the last 24h");
     const checkedAt = Date.now();
     return SENTRY_FEATURES.map((feature) => {
       const evidence = verified.get(feature.id);
-      const file = FILES[feature.id] ?? "docs/SENTRY_COVERAGE.md";
-      if (evidence) return { id: feature.id, name: feature.name, state: "Verified live", detail: evidence, href: `https://github.com/Anhad-Beri/gremlin-arena/blob/main/${file}`, checkedAt };
-      if (feature.id === "F15") return { id: feature.id, name: feature.name, state: "Not available on this plan/setup", detail: "Uptime monitor create returned 405. Create it in the Sentry UI.", href: `https://github.com/Anhad-Beri/gremlin-arena/blob/main/${file}`, checkedAt };
-      if (feature.id === "F23") return { id: feature.id, name: feature.name, state: "Not available on this plan/setup", detail: "Webhook secret is not configured, so detection polls the API.", href: `https://github.com/Anhad-Beri/gremlin-arena/blob/main/${file}`, checkedAt };
-      return { id: feature.id, name: feature.name, state: "Implemented in code", detail: "No live Sentry evidence in the last 24h.", href: `https://github.com/Anhad-Beri/gremlin-arena/blob/main/${file}`, checkedAt };
+      const href = `https://github.com/Anhad-Beri/gremlin-arena/blob/main/${FILES[feature.id] ?? "docs/SENTRY_COVERAGE.md"}`;
+      const base = { id: feature.id, name: feature.name, href, checkedAt };
+      if (evidence) return { ...base, state: "Verified live", detail: evidence };
+      if (failed.has(feature.id)) return { ...base, state: "Could not check", detail: "Sentry did not answer this check. Reload to try again." };
+      return { ...base, state: "Implemented in code", detail: "No live evidence in the last 24h." };
     });
   },
 });

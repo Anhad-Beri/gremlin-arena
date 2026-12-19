@@ -50,7 +50,9 @@ export const get = query({
     const workspace = await requireWorkspace(ctx, args.secret);
     const audits = await ctx.db.query("audits").withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id)).collect();
     const drills = await ctx.db.query("drills").withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id)).collect();
+    const fixes = await ctx.db.query("fixes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id)).collect();
     return {
+      fixes: fixes.map((row) => ({ id: row._id, key: row.key, title: row.title, change: row.change, url: row.url, status: row.status })),
       workspaceId: workspace._id,
       orgSlug: workspace.orgSlug ?? null,
       region: workspace.region ?? "sentry.io",
@@ -81,6 +83,8 @@ export const remove = mutation({
     const workspace = await requireWorkspace(ctx, args.secret);
     const audits = await ctx.db.query("audits").withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id)).collect();
     const drills = await ctx.db.query("drills").withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id)).collect();
+    const fixes = await ctx.db.query("fixes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspace._id)).collect();
+    for (const row of fixes) await ctx.db.delete(row._id);
     const commands = await ctx.db.query("agentCommands").withIndex("by_workspace_status", (q) => q.eq("workspaceId", workspace._id)).collect();
     for (const row of audits) await ctx.db.delete(row._id);
     for (const row of drills) await ctx.db.delete(row._id);

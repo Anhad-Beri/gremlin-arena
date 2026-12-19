@@ -1,9 +1,25 @@
+import { Mastra } from "@mastra/core";
 import { Agent } from "@mastra/core/agent";
 import { MCPClient } from "@mastra/mcp";
+import type { ObservabilityExporter } from "@mastra/core/observability";
 import { createTool } from "@mastra/core/tools";
+import { Observability } from "@mastra/observability";
 import * as Sentry from "@sentry/node";
 import { z } from "zod";
 import { flagOn } from "./flags";
+
+// SENTRY:F07-agent-tracing
+// Sends every agent run, model call and tool call to Sentry as gen_ai spans. A bare Agent has no
+// observability pipeline, so each one is registered on this shared Mastra config first.
+// The two packages describe the same exporter with slightly different types.
+const sentryExporter = new Sentry.SentryMastraExporter() as unknown as ObservabilityExporter;
+const observability = new Observability({
+  configs: { sentry: { serviceName: "gremlin-worker", exporters: [sentryExporter] } },
+});
+
+function traced(agent: Agent): Agent {
+  return new Mastra({ agents: { [agent.id]: agent }, observability, logger: false }).getAgent(agent.id) as Agent;
+}
 
 function modelId() {
   return `xai/${process.env.MODEL_ID || "grok-3-mini"}`;
@@ -83,7 +99,7 @@ export async function runShopBot(message: string, conversationId: string) {
     model: modelId(),
     tools: { lookupOrder, checkInventory, applyCoupon, issueRefund, ...(furnace ? { ramble } : {}) },
   });
-  const result = await agent.generate(message, { maxSteps: furnace ? 8 : 4 });
+  const result = await traced(agent as Agent).generate(message, { maxSteps: furnace ? 8 : 4 });
   const tokens = result.totalUsage?.totalTokens ?? result.usage?.totalTokens ?? 0;
   if (furnace) {
     // SENTRY:F10-metrics
@@ -103,7 +119,7 @@ export async function runCommander(goal: string, gremlinIds: string[]) {
     model: modelId(),
   });
   Sentry.setConversationId(`commander-${gremlinIds.join("-")}`);
-  const result = await agent.generate(`Goal: ${goal}. Gremlins: ${gremlinIds.join(", ")}.`, { maxSteps: 1 });
+  const result = await traced(agent as Agent).generate(`Goal: ${goal}. Gremlins: ${gremlinIds.join(", ")}.`, { maxSteps: 1 });
   return { plan: result.text || gremlinIds.join(", ") };
 }
 
@@ -142,11 +158,11 @@ export async function runCopilot(question: string, raidId: string, raidSummary =
     const agent = new Agent({
       id: "incident-copilot",
       name: "Incident Copilot",
-      instructions: "Answer from the raid summary first. Use Sentry tools only to confirm. Be brief. Do not change anything in Sentry. If a tool fails, say so and still answer from the raid summary.",
+      instructions: "Answer from the raid summary first. Use Sentry tools only to confirm. When asked for a fix, use recommendedFix from the raid data. Be brief. Do not change anything in Sentry. If a tool fails, say so and still answer from the raid summary.",
       model: modelId(),
       tools: tools as never,
     });
-    const result = await agent.generate(`Raid ${raidId}. ${question}\n\nRaid data:\n${grounded}`, { maxSteps: 6 });
+    const result = await traced(agent as Agent).generate(`Raid ${raidId}. ${question}\n\nRaid data:\n${grounded}`, { maxSteps: 6 });
     const text = result.text?.trim();
     const prefix = mcpNote ? `${mcpNote} ` : "";
     return { answer: `${prefix}${text || "The model returned no text. Raid data: " + grounded}`.slice(0, 3500), tools: toolsUsed };

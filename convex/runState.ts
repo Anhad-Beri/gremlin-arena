@@ -56,6 +56,11 @@ export const resetForRerun = internalMutation({
       ttdMs: undefined,
       detectedVia: undefined,
       fixSuggestion: undefined,
+      landedAt: undefined,
+      verdict: undefined,
+      diagnosis: undefined,
+      why: undefined,
+      fixHow: undefined,
     });
   },
 });

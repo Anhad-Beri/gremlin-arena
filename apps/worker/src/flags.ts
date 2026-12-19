@@ -19,7 +19,8 @@ export async function flags(): Promise<Flag[]> {
   }
 }
 
-export async function flagOn(key: string) {
+export async function flagOn(key: string, fresh = false) {
+  if (fresh) cache.at = 0;
   const rows = await flags();
   return rows.find((row) => row.key === key)?.variant === "on" || rows.find((row) => row.key === key)?.variant === "buggy";
 }

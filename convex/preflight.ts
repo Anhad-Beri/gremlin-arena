@@ -14,7 +14,7 @@ export const check = action({
     return args.gremlinIds.map((id) => {
       const def = GREMLINS.find((gremlin) => gremlin.id === id);
       if (!def) return { id, status: "cant_run", why: "Unknown gremlin" };
-      if (id === "G11") return { id, status: "likely_blind", why: "Silent Saboteur stays blind until a checkout.total_mismatch monitor exists." };
+      if (id === "G11") return { id, status: "likely_blind", why: "Each demo raid removes its monitor first, so you can see the blind spot, fix it and re-run." };
       if (id === "G09" && (!anchor || !publicWeb)) return { id, status: "cant_run", why: "Rage Quitter needs ANCHOR_API_KEY and a public https WEB_URL." };
       if (!webhook && (id === "G01" || id === "G06")) return { id, status: "ready", why: "Webhook is not connected. Detection will use the API poll." };
       return { id, status: "ready", why: `${def.name} can run. ${def.signal}` };

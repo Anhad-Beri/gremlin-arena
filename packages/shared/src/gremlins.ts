@@ -167,7 +167,7 @@ export const GREMLINS: GremlinDef[] = [
     features: ["F15"],
     priority: "P2",
     weight: 1,
-    windowMs: 5 * MIN,
+    windowMs: 8 * MIN,
     detector: { kind: "alert", query: "healthz" },
   },
   {
@@ -226,6 +226,13 @@ export const GREMLINS: GremlinDef[] = [
     detector: { kind: "feedback", query: "gremlin_id:G18" },
   },
 ];
+
+// Sentry checks metric monitors over a 5-minute window. Measured on the demo org, a new one took 4 to 7 minutes to open an issue.
+export const MONITOR_WINDOW_MS = 10 * MIN;
+
+export function windowFor(def: GremlinDef, fixed: boolean): number {
+  return fixed && def.id === "G11" ? MONITOR_WINDOW_MS : def.windowMs;
+}
 
 export const STANDARD_IDS = ["G01", "G02", "G06", "G07", "G09", "G11"];
 

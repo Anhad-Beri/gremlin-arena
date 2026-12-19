@@ -15,7 +15,7 @@ export function listCatalog() {
   return CATALOG;
 }
 
-export function readCatalog(slug: string) {
+export function readCatalog(slug: string, raidId = "none") {
   const poisoned = cache.get("__poison__");
   if (poisoned) {
     // SENTRY:F05-caches
@@ -26,7 +26,7 @@ export function readCatalog(slug: string) {
         attributes: { "cache.key": slug, "cache.hit": false, "cache.item_size": 0 },
       },
       () => {
-        Sentry.metrics.count("catalog.cache.miss", 1, { attributes: { gremlin_id: "G04" } });
+        Sentry.metrics.count("catalog.cache.miss", 1, { attributes: { gremlin_id: "G04", raid_id: raidId } });
         return CATALOG.find((item) => item.slug === slug) ?? null;
       },
     );

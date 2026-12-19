@@ -2,7 +2,7 @@
 
 import { v } from "convex/values";
 import { playFor } from "../packages/shared/src/fixes";
-import { gremlinById } from "../packages/shared/src/gremlins";
+import { gremlinById, windowFor } from "../packages/shared/src/gremlins";
 import { scrubString } from "../packages/shared/src/scrub";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -21,6 +21,7 @@ function attackFailed(detail?: string) {
 export const poll = internalAction({
   args: { raidId: v.id("raids") },
   handler: async (ctx, args) => {
+    if (!(await ctx.runMutation(internal.raids.claimPoll, { raidId: args.raidId }))) return;
     initSentry();
     try {
       // SENTRY:F24-rest-api
@@ -31,7 +32,8 @@ export const poll = internalAction({
           if (run.state === "detected" || run.state === "blind_spot") continue;
           if (run.state !== "landed" && run.state !== "attacking") continue;
           const def = gremlinById(run.gremlinId);
-          const looked = await findSignal(run.gremlinId, String(args.raidId), def.detector, bundle.signals, run.fixAppliedAt);
+          const windowMs = windowFor(def, Boolean(run.fixAppliedAt));
+          const looked = await findSignal(run.gremlinId, String(args.raidId), def.detector, bundle.signals, run.landedAt ?? Date.now(), run.fixAppliedAt);
           const noteKey = `${args.raidId}:${run.gremlinId}`;
           if (!pollNotes.has(noteKey) || Date.now() - (pollNotes.get(noteKey) ?? 0) > 10_000) {
             pollNotes.set(noteKey, Date.now());
@@ -68,6 +70,7 @@ export const poll = internalAction({
               message: `${run.gremlinId} detected via ${hit.via}${ttdMs != null ? ` in ${(ttdMs / 1000).toFixed(1)}s` : ""}`,
               featureId: hit.via,
             });
+            if (run.gremlinId === "G11") await ctx.runMutation(internal.flags.clear, { key: "chaos:G11", force: true });
             if (ttdMs != null) {
               Sentry.metrics.distribution("detection.ttd_ms", ttdMs, {
                 attributes: { gremlin_id: run.gremlinId, detected_via: hit.via },
@@ -88,7 +91,7 @@ export const poll = internalAction({
                 raidId: args.raidId,
               });
             }
-          } else if (run.landedAt && (attackFailed(run.evidence?.detail) || looked.apiError || Date.now() - run.landedAt > def.windowMs)) {
+          } else if (run.landedAt && (attackFailed(run.evidence?.detail) || Date.now() - run.landedAt > windowMs)) {
             const anchorFallback = run.gremlinId === "G09" && /Anchor HTTP|ANCHOR_API_KEY|public WEB_URL/i.test(run.evidence?.detail ?? "");
             const browserGrace = anchorFallback && run.landedAt && Date.now() - run.landedAt < def.windowMs;
             if (browserGrace) continue;
@@ -192,7 +195,12 @@ async function enrichEvidence(hit: SignalHit) {
     const logs: string[] = [];
     for (const entry of entries) {
       const row = asRecord(entry);
-      if (row?.type === "breadcrumbs" || row?.type === "message") logs.push(scrubString(JSON.stringify(row.data ?? row).slice(0, 180)));
+      const crumbs = asRecord(row?.data)?.values;
+      if (row?.type !== "breadcrumbs" || !Array.isArray(crumbs)) continue;
+      for (const crumb of crumbs) {
+        const text = asRecord(crumb)?.message;
+        if (typeof text === "string" && text.trim()) logs.push(scrubString(text.slice(0, 180)));
+      }
     }
     if (logs.length) hit.evidence.logLines = logs.slice(-3);
   }
@@ -238,6 +246,7 @@ async function findSignal(
   raidId: string,
   detector: { kind: string; query: string },
   signals: Array<{ resource: string; summary: string; gremlinId?: string; sentryIssueId?: string; traceId?: string }>,
+  landedAt: number,
   fixAppliedAt?: number,
 ): Promise<{ hit: SignalHit | null; apiError: boolean }> {
   const org = sentryOrg();
@@ -247,34 +256,30 @@ async function findSignal(
   };
   const tagged = `raid_id:${raidId} ${detector.query}`;
   const local = signals.find((signal) => signal.gremlinId === gremlinId || signal.summary.includes(gremlinId));
-  if (gremlinId === "G11") {
-    const alert = signals.find((signal) => /metric_alert|event_alert|checkout.total_mismatch/i.test(`${signal.resource} ${signal.summary}`));
-    const detectors = await sentryFetch(`/api/0/organizations/${org}/detectors/`);
-    watch(detectors);
-    const detectorText = JSON.stringify(detectors.body ?? "");
-    const issues = await sentryFetch(`/api/0/organizations/${org}/issues/?query=${encodeURIComponent("checkout.total_mismatch")}&limit=5&statsPeriod=1h`);
+  // Monitors open their own issues, which carry no raid tag. Only count one that moved after this attack (or after the fix).
+  const monitorIssue = async (type: string, matches: (title: string) => boolean, since: number) => {
+    const issues = await sentryFetch(`/api/0/organizations/${org}/issues/?query=${encodeURIComponent(`issue.type:${type}`)}&limit=25&statsPeriod=24h`);
     watch(issues);
-    const issue = issueList(issues.body).find((row) => JSON.stringify(row).includes("checkout.total_mismatch") || JSON.stringify(row).toLowerCase().includes("mismatch"));
-    if (alert || issue) {
-      const issueId = issue ? String(issue.id ?? "") : undefined;
-      return {
-        hit: {
-          via: "F16",
-          evidence: {
-            issueId,
-            issueTitle: issue ? String(issue.title ?? "checkout.total_mismatch") : "Metric alert webhook matched",
-            issueUrl: issueId ? `https://${org}.sentry.io/issues/${issueId}/` : undefined,
-            detail: issue ? "Metric monitor opened an issue for checkout.total_mismatch" : "Metric alert webhook matched",
-            metricValue: 1,
-          },
+    return issueList(issues.body).find((row) => matches(String(row.title ?? "")) && Date.parse(String(row.lastSeen ?? "")) >= since);
+  };
+  if (gremlinId === "G11" || gremlinId === "G13") {
+    const issue = gremlinId === "G11"
+      ? await monitorIssue("metric_issue", (title) => title === "Gremlin Arena checkout.total_mismatch", Math.min(landedAt, fixAppliedAt ?? landedAt))
+      : await monitorIssue("uptime_domain_failure", () => true, landedAt);
+    if (!issue) return { hit: null, apiError };
+    const issueId = String(issue.id ?? "");
+    return {
+      hit: {
+        via: gremlinId === "G11" ? "F16" : "F15",
+        evidence: {
+          issueId,
+          issueTitle: String(issue.title ?? "Monitor issue"),
+          issueUrl: `https://${org}.sentry.io/issues/${issueId}/`,
+          detail: gremlinId === "G11" ? "The metric monitor opened an issue for checkout.total_mismatch" : "The uptime monitor opened an issue",
         },
-        apiError: false,
-      };
-    }
-    if (fixAppliedAt && detectorText.includes("checkout.total_mismatch")) {
-      return { hit: null, apiError };
-    }
-    return { hit: null, apiError };
+      },
+      apiError: false,
+    };
   }
   if (gremlinId === "G16") {
     const issues = await sentryFetch(`/api/0/organizations/${org}/issues/?query=${encodeURIComponent(tagged)}&limit=5`);
@@ -290,22 +295,20 @@ async function findSignal(
   }
   if (detector.kind === "replay") {
     const replays = await sentryFetch(
-      `/api/0/organizations/${org}/replays/?per_page=20&statsPeriod=24h&query=${encodeURIComponent(raidId)}`,
+      `/api/0/organizations/${org}/replays/?per_page=5&statsPeriod=24h&query=${encodeURIComponent(`raid_id:${raidId} count_rage_clicks:>0`)}`,
     );
     watch(replays);
-    const text = JSON.stringify(replays.body ?? "");
-    const list = issueList(replays.body);
-    const replay = list.find((row) => JSON.stringify(row).includes(raidId)) ?? (text.includes(raidId) ? list[0] : undefined);
-    const replayId = replay && typeof replay.id === "string" ? replay.id : undefined;
-    if (replayId || (replays.ok && text.includes(raidId)) || local) {
-      return { hit: { via: "F08", evidence: { replayId, detail: "Rage-click replay tagged with this raid", issueTitle: "Rage click" } }, apiError: false };
+    const replay = issueList(replays.body)[0];
+    if (typeof replay?.id === "string") {
+      return { hit: { via: "F08", evidence: { replayId: replay.id, detail: `Session Replay recorded ${String(replay.count_rage_clicks ?? "the")} rage clicks`, issueTitle: "Rage click" } }, apiError: false };
     }
     return { hit: null, apiError };
   }
   if (detector.kind === "span" || detector.kind === "profile" || detector.kind === "log" || detector.kind === "metric") {
-    const dataset = detector.kind === "log" ? "logs" : detector.kind === "metric" ? "metrics" : "spans";
+    const dataset = detector.kind === "log" ? "logs" : detector.kind === "metric" ? "tracemetrics" : "spans";
+    const search = detector.kind === "metric" ? `raid_id:${raidId} metric.name:${detector.query}` : tagged;
     const events = await sentryFetch(
-      `/api/0/organizations/${org}/events/?dataset=${dataset}&query=${encodeURIComponent(tagged)}&field=id&field=trace&per_page=5&statsPeriod=1h`,
+      `/api/0/organizations/${org}/events/?dataset=${dataset}&query=${encodeURIComponent(search)}&field=id&field=trace&per_page=5&statsPeriod=1h`,
     );
     watch(events);
     const rows = issueList(events.body);
@@ -327,11 +330,11 @@ async function findSignal(
     return { hit: null, apiError };
   }
   if (detector.kind === "cron") {
-    const monitors = await sentryFetch(`/api/0/organizations/${org}/monitors/`);
-    watch(monitors);
-    const text = JSON.stringify(monitors.body ?? "");
-    if (text.includes("timeout") || text.includes("missed") || local) {
-      return { hit: { via: "F14", evidence: { detail: "Cron monitor reported a timeout or miss" } }, apiError: false };
+    const checkins = await sentryFetch(`/api/0/organizations/${org}/monitors/${detector.query}/checkins/?per_page=10`);
+    watch(checkins);
+    const bad = issueList(checkins.body).find((row) => ["timeout", "missed", "error"].includes(String(row.status)) && Date.parse(String(row.dateCreated ?? "")) >= landedAt - 60_000);
+    if (bad) {
+      return { hit: { via: "F14", evidence: { detail: `Cron monitor ${detector.query} recorded a ${String(bad.status)} check-in` } }, apiError: false };
     }
     return { hit: null, apiError };
   }

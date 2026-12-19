@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
+import { FixPlan } from "@/components/FixPlan";
 import { forceReplay, Sentry, setCheckoutFlag } from "./sentry";
 
 function visitorId() {
@@ -219,6 +220,19 @@ function Workspace() {
   const enqueue = useAction(api.liveFire.enqueue);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState("");
+  const [problem, setProblem] = useState("");
+  const [writeToken, setWriteToken] = useState("");
+  const saveSecret = useAction(api.secrets.save);
+  const run = async (name: string, work: () => Promise<unknown>) => {
+    setBusy(name);
+    setProblem("");
+    try {
+      await work();
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message.replace(/^.*Uncaught Error: /s, "").split("\n")[0] : `The ${name} failed`);
+    }
+    setBusy("");
+  };
   const latest = data?.audits?.[data.audits.length - 1];
   const report = latest?.report ? JSON.parse(latest.report) as { rows: Array<{ id: string; name: string; grade: string; why: string; fix: string }>; score: number } : null;
   const latestDrill = data?.drills?.[data.drills.length - 1];
@@ -232,11 +246,13 @@ function Workspace() {
           <h1 className="text-[28px]">Setup report {report ? <span className="mono text-[var(--lime)]">{report.score}</span> : null}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={async () => { setBusy("audit"); await audit({ secret, demo: !data.hasToken }); setBusy(""); }}>Run audit</Button>
-          <Button variant="outline" disabled={!consent || busy === "drill"} onClick={async () => { setBusy("drill"); await drill({ secret, demo: !data.hasDsn, consent }); setBusy(""); }}>Run drill</Button>
+          <Button disabled={busy !== ""} onClick={() => void run("audit", () => audit({ secret, demo: !data.hasToken }))}>{busy === "audit" ? "Auditing…" : "Run audit"}</Button>
+          <Button variant="outline" disabled={!consent || busy !== ""} onClick={() => void run("drill", () => drill({ secret, demo: !data.hasDsn, consent }))}>{busy === "drill" ? "Drilling…" : "Run drill"}</Button>
         </div>
       </div>
       <label className="mt-4 flex items-center gap-2 text-[13px]"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> I understand this sends labeled gremlin-drill events.</label>
+      {busy === "drill" && <p className="mt-3 text-[13px] text-[var(--cyan)]">Test signals are on their way. Waiting for Sentry to show each one, which can take up to 90 seconds…</p>}
+      {problem && <p className="mt-3 text-[13px] text-[var(--red)]">{problem}</p>}
       {data.auditProgress && <p className="mt-3 text-[13px] text-[var(--cyan)]">{data.auditProgress}</p>}
       {drillReport && (
         <section className="mt-6">
@@ -263,13 +279,23 @@ function Workspace() {
           </article>
         ))}
       </div>
+      {report && (
+        <div className="mt-6 space-y-3">
+          <FixPlan target={{ secret }} applied={data.fixes} />
+          {data.hasToken && !data.hasWriteToken && (
+            <form className="hairline flex flex-wrap items-end gap-2 p-4" onSubmit={(event) => { event.preventDefault(); void run("token", async () => { await saveSecret({ secret, field: "writeToken", value: writeToken }); setWriteToken(""); }); }}>
+              <label className="block min-w-64 flex-1 text-[13px]">Write token, only needed to apply fixes (scopes: org:read, project:write, alerts:write)<input className="mt-1 w-full rounded-lg border bg-transparent px-3 py-2" type="password" autoComplete="off" value={writeToken} onChange={(event) => setWriteToken(event.target.value)} /></label>
+              <Button type="submit" variant="outline" disabled={!writeToken || busy !== ""}>Save token</Button>
+            </form>
+          )}
+        </div>
+      )}
       {latest && <p className="mt-4 text-[13px]">Share link: <Link className="text-[var(--cyan)]" to={`/share/${latest.shareToken}`}>/share/{latest.shareToken}</Link></p>}
       <div className="mt-6 flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => void enqueue({ secret, gremlinId: "G01" })}>Live fire: tagged error</Button>
         <Button variant="outline" onClick={() => void kill({ secret, killed: !data.killed })}>{data.killed ? "Release kill switch" : "Kill switch"}</Button>
         <Button variant="outline" onClick={async () => { await remove({ secret }); localStorage.removeItem("gremlin-workspace-secret"); localStorage.removeItem("gremlin-agent-secret"); location.href = "/"; }}>Delete workspace and all data</Button>
       </div>
-      {busy && <p className="mt-3 text-[13px] text-[var(--muted)]">Running {busy}…</p>}
     </Shell>
   );
 }
@@ -285,6 +311,18 @@ function Share() {
       <div className="mt-6 grid gap-3 sm:grid-cols-2">{report.rows.map((row) => <article key={row.id} className="hairline p-3"><p>{row.name}</p><p className="mono text-[12px]">{row.grade}</p><p className="text-[13px] text-[var(--muted)]">{row.why}</p></article>)}</div>
     </Shell>
   );
+}
+
+const FIXABLE = ["G02", "G07", "G11", "G13", "G16"];
+const SEER_IDS = ["G01", "G06", "G08", "G14"];
+const ANCHOR_DOWN = /Anchor HTTP|ANCHOR_API_KEY|public WEB_URL/i;
+
+function viaName(id: string | undefined) {
+  return id ? SENTRY_FEATURES.find((feature) => feature.id === id)?.name ?? id : "—";
+}
+
+function agentPrompt(name: string, play: { what: string; why: string; steps: string[]; snippet?: string }) {
+  return [`Fix a gap in this app's Sentry setup, found by the Gremlin Arena test "${name}".`, `What happened: ${play.what}`, `Likely cause: ${play.why}`, "Do this:", ...play.steps.map((step) => `- ${step}`), ...(play.snippet ? ["Example:", play.snippet] : []), "Check the current Sentry docs first, change only the Sentry setup, and show me the diff before committing."].join("\n");
 }
 
 const NODES = [
@@ -347,13 +385,12 @@ function RaidLive() {
   const id = raidId as Id<"raids">;
   const data = useQuery(api.raids.get, raidId ? { raidId: id } : "skip");
   const ask = useAction(api.copilotActions.ask);
-  const fix = useAction(api.fixes.apply);
+  const fixes = useQuery(api.fixState.listForRaid, raidId ? { raidId: id } : "skip");
   const rerun = useAction(api.fixes.rerun);
+  const clicked = useRef("");
   const [selected, setSelected] = useState<string | null>(null);
   const [tab, setTab] = useState("Issue");
   const [question, setQuestion] = useState("What was the slowest detection?");
-  const [fixNote, setFixNote] = useState("");
-  const [fixUrl, setFixUrl] = useState("");
   const [now, setNow] = useState(Date.now());
   const seen = useMemo(() => new Set<string>(), []);
   useEffect(() => {
@@ -367,28 +404,31 @@ function RaidLive() {
     }
   }, [raidId]);
   useClientGremlins(raidId, data?.runs);
+  const rageFallback = Boolean(data?.runs.some((run) => run.gremlinId === "G09" && run.state === "landed" && ANCHOR_DOWN.test(run.evidence?.detail ?? "")));
   useEffect(() => {
-    const rage = data?.runs.find((run) => run.gremlinId === "G09" && run.state === "landed" && /Anchor HTTP|ANCHOR_API_KEY|public WEB_URL/i.test(run.evidence?.detail ?? ""));
-    if (!rage || !raidId) return;
-    const frame = document.getElementById("rage-fallback") as HTMLIFrameElement | null;
-    const click = () => {
-      const button = frame?.contentDocument?.querySelector("button.apply-coupon") as HTMLButtonElement | null;
-      button?.click();
-    };
-    let count = 0;
+    if (!rageFallback || !raidId || clicked.current === raidId) return;
+    let clicks = 0;
+    let readyAt = 0;
     const timer = setInterval(() => {
-      click();
-      count += 1;
-      if (count >= 8) clearInterval(timer);
+      const frame = document.getElementById("rage-fallback") as HTMLIFrameElement | null;
+      const button = frame?.contentDocument?.querySelector<HTMLButtonElement>("button.apply-coupon");
+      if (!button) return;
+      // Give Session Replay a moment to take its first snapshot.
+      readyAt ||= Date.now();
+      if (Date.now() - readyAt < 3000) return;
+      clicked.current = raidId;
+      button.click();
+      clicks += 1;
+      if (clicks >= 8) clearInterval(timer);
     }, 180);
     return () => clearInterval(timer);
-  }, [raidId, data?.runs]);
+  }, [raidId, rageFallback]);
   useEffect(() => {
     for (const run of data?.runs ?? []) {
       if (run.state === "detected" && !seen.has(run._id)) {
         seen.add(run._id);
         const name = GREMLINS.find((gremlin) => gremlin.id === run.gremlinId)?.name ?? run.gremlinId;
-        toast(`${name} caught${run.ttdMs != null ? ` in ${(run.ttdMs / 1000).toFixed(1)}s` : ""} via ${run.detectedVia ?? "Sentry"}`);
+        toast(`${name} caught${run.ttdMs != null ? ` in ${(run.ttdMs / 1000).toFixed(1)}s` : ""} via ${viaName(run.detectedVia)}`);
       }
     }
   }, [data?.runs, seen]);
@@ -419,9 +459,9 @@ function RaidLive() {
           <p title="Detection polls the Sentry API until the webhook secret is set.">Webhook {data.signals.some((signal) => signal.source === "webhook") ? "● live" : "Not connected (polling only)"}</p>
           <p>{data.runs.filter((run) => run.state !== "queued" && run.state !== "attacking" && run.state !== "landed").length} of {data.runs.length} gremlins resolved</p>
           <p>API poll ● every 10s</p>
-          <p>Seer {data.runs.some((run) => run.evidence?.seerRootCause) ? "● ready" : "○ waiting"}</p>
+          <p>Seer {data.runs.some((run) => run.evidence?.seerRootCause) ? "● root cause written" : data.runs.some((run) => run.evidence?.seerStatus) ? "○ could not run" : "○ waiting"}</p>
         </div>
-        <div className="mono text-[28px] text-[var(--lime)]">{Math.round((100 * detected) / Math.max(data.runs.length, 1))}</div>
+        <div className="mono text-[28px] text-[var(--lime)]">{data.raid.status === "done" ? data.raid.score ?? "—" : `${detected}/${data.runs.length}`}</div>
       </div>
       <svg viewBox="0 0 560 180" className="hairline mb-4 h-40 w-full" role="img" aria-label="System map">
         <line x1="70" y1="55" x2="190" y2="55" stroke="rgba(255,255,255,0.15)" />
@@ -451,13 +491,14 @@ function RaidLive() {
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {run.state === "inconclusive" ? (
-                      <span className="mono text-[11px] text-[var(--red)]">Attack failed</span>
+                      <span className="text-[12px] text-[var(--amber)]">{run.diagnosis ?? "The attack could not run, so it does not count."}</span>
                     ) : STEP_LABELS.map((label, step) => (
                       <span key={label} className="mono text-[11px]" style={{ color: step === index ? "var(--cyan)" : step < index ? "var(--lime)" : "var(--muted)" }}>{label}</span>
                     ))}
                   </div>
-                  {run.evidence?.seerRootCause && run.state === "detected" && !run.evidence.seerRootCause.startsWith("Seer did not") && <p className="mt-1 text-[12px] text-[var(--muted)]">Seer wrote a root cause.</p>}
-                  {run.state === "detected" && !run.evidence?.seerRootCause && <p className="mt-1 text-[12px] text-[var(--muted)]">Seer analysing…</p>}
+                  {run.evidence?.seerRootCause && run.state === "detected" && <p className="mt-1 text-[12px] text-[var(--muted)]">Seer wrote a root cause.</p>}
+                  {run.state === "detected" && SEER_IDS.includes(run.gremlinId) && !run.evidence?.seerRootCause && <p className="mt-1 text-[12px] text-[var(--muted)]">{run.evidence?.seerStatus ?? "Seer is looking for the root cause…"}</p>}
+                  {run.gremlinId === "G11" && run.fixAppliedAt && listening != null && <p className="mt-1 text-[12px] text-[var(--cyan)]">Sentry checks this monitor over a 5-minute window, so the alert usually takes 4 to 7 minutes.</p>}
                   <p className="mono mt-2 text-[12px]">TTD {run.ttdMs != null ? `${(run.ttdMs / 1000).toFixed(1)}s` : listening != null ? `${listening.toFixed(0)}s` : "—"}</p>
                 </button>
               </li>
@@ -485,9 +526,9 @@ function RaidLive() {
           </form>
         </aside>
       </div>
-      {data.runs.some((run) => run.gremlinId === "G09" && run.state === "landed" && /Anchor HTTP|ANCHOR_API_KEY|public WEB_URL/i.test(run.evidence?.detail ?? "")) && (
+      {rageFallback && (
         <section className="hairline mt-4 p-3">
-          <p className="text-[13px]">Running in your browser: Anchor unavailable. {data.runs.find((run) => run.gremlinId === "G09")?.evidence?.detail}</p>
+          <p className="text-[13px]">The cloud browser is unavailable, so the rage clicks run here in your own browser.</p>
           <iframe id="rage-fallback" title="Demo target rage click" src={`/shop?raid=${raidId}`} className="mt-2 h-64 w-full rounded-lg border" />
         </section>
       )}
@@ -507,25 +548,21 @@ function RaidLive() {
           {tab === "Replay" && <p className="mono text-[13px]">{picked.evidence?.replayId ? <a className="text-[var(--cyan)]" href={`https://anhad-beri.sentry.io/replays/${picked.evidence.replayId}/`} target="_blank" rel="noreferrer">Open replay {picked.evidence.replayId}</a> : "No replay id on this lane."}</p>}
           {tab === "Logs" && <p>{picked.evidence?.logLines?.join(" · ") || "No log lines were stored on the event."}</p>}
           {tab === "Metrics" && <p className="mono">{picked.evidence?.metricValue ?? "No metric value stored."}</p>}
-          {tab === "Seer" && <p>{picked.evidence?.seerRootCause ?? "Seer has not written a root cause yet."}</p>}
+          {tab === "Seer" && <p>{picked.evidence?.seerRootCause ?? picked.evidence?.seerStatus ?? "Seer has not written a root cause yet."}</p>}
           {picked.state !== "detected" && play && (
             <div className="mt-4 space-y-2 text-[13px]">
               <p>{picked.diagnosis || play.what}</p>
               <p className="text-[var(--muted)]">{picked.why || play.why}</p>
               <ol className="list-decimal pl-5">{(picked.fixHow ? [picked.fixHow] : play.steps).map((step) => <li key={step}>{step}</li>)}</ol>
-              {["G02", "G07", "G11"].includes(picked.gremlinId) ? (
-                <Button onClick={async () => {
-                  setFixNote("Creating monitor…");
-                  setFixUrl("");
-                  const result = await fix({ runId: picked._id, gremlinId: picked.gremlinId, raidId: id });
-                  setFixNote(result.detail);
-                  setFixUrl(result.url ?? "");
-                }}>Fix it for me</Button>
-              ) : (
-                <Button variant="outline" onClick={() => void rerun({ runId: picked._id, raidId: id, gremlinId: picked.gremlinId })}>Retry</Button>
+              {FIXABLE.includes(picked.gremlinId) && (
+                <FixPlan target={{ raidId: id }} gremlinId={picked.gremlinId} runId={picked._id} applied={fixes ?? []} />
               )}
-              {fixNote && <p>{fixNote} {fixUrl && <a className="text-[var(--cyan)]" href={fixUrl} target="_blank" rel="noreferrer">Open monitor</a>}</p>}
-              {fixUrl && <Button variant="outline" onClick={() => void rerun({ runId: picked._id, raidId: id, gremlinId: picked.gremlinId })}>Re-run {picked.gremlinId === "G11" ? "Silent Saboteur" : "this gremlin"}</Button>}
+              <div className="flex flex-wrap gap-2">
+                {!["queued", "attacking", "landed"].includes(picked.state) && (
+                  <Button variant="outline" onClick={() => void rerun({ runId: picked._id, raidId: id, gremlinId: picked.gremlinId }).catch((error: unknown) => toast(String(error)))}>Re-run {GREMLINS.find((gremlin) => gremlin.id === picked.gremlinId)?.name}</Button>
+                )}
+                <Button variant="outline" onClick={() => void navigator.clipboard.writeText(agentPrompt(GREMLINS.find((gremlin) => gremlin.id === picked.gremlinId)?.name ?? picked.gremlinId, play)).then(() => toast("Copied. Paste it into your coding agent."))}>Copy prompt for your coding agent</Button>
+              </div>
             </div>
           )}
         </aside>
@@ -581,8 +618,9 @@ function Report() {
   const { raidId } = useParams();
   const id = raidId as Id<"raids">;
   const data = useQuery(api.raids.get, raidId ? { raidId: id } : "skip");
-  const fix = useAction(api.fixes.apply);
+  const fixes = useQuery(api.fixState.listForRaid, raidId ? { raidId: id } : "skip");
   const rerun = useAction(api.fixes.rerun);
+  const navigate = useNavigate();
   if (!data) return <Shell><div className="h-16 w-40 animate-pulse rounded bg-[var(--surface-2)]" /></Shell>;
   const markdown = [`# Raid ${data.raid._id}`, `Score: ${data.raid.score ?? "pending"}`, "", ...data.runs.map((run) => `- ${run.gremlinId} ${run.verdict ?? run.state} via ${run.detectedVia ?? "—"}`)].join("\n");
   return (
@@ -597,11 +635,10 @@ function Report() {
               <tr key={run._id} className="border-t">
                 <td className="py-3">{GREMLINS.find((gremlin) => gremlin.id === run.gremlinId)?.name ?? run.gremlinId}</td>
                 <td>{(run.verdict ?? run.state).replace(/_/g, " ")}</td>
-                <td>{run.detectedVia === "F01" ? "Error monitoring" : run.detectedVia === "F03" ? "Tracing" : run.detectedVia === "F07" ? "AI agent tracing" : run.detectedVia === "F08" ? "Session Replay" : run.detectedVia ?? "—"}</td>
+                <td>{viaName(run.detectedVia)}</td>
                 <td className="mono">{run.ttdMs != null ? `${(run.ttdMs / 1000).toFixed(1)}s` : "—"}</td>
                 <td className="space-x-2">
-                  {run.state !== "detected" && <Button size="sm" onClick={() => void fix({ runId: run._id, gremlinId: run.gremlinId, raidId: id })}>Fix it for me</Button>}
-                  <Button size="sm" variant="outline" onClick={() => void rerun({ runId: run._id, raidId: id, gremlinId: run.gremlinId })}>Re-run</Button>
+                  {!data.raid.hallOfFame && <Button size="sm" variant="outline" onClick={() => void rerun({ runId: run._id, raidId: id, gremlinId: run.gremlinId }).then(() => navigate(`/raid/${raidId}`)).catch((error: unknown) => toast(String(error)))}>Re-run</Button>}
                 </td>
               </tr>
             ))}
@@ -611,9 +648,10 @@ function Report() {
       <div className="mt-6 grid gap-3 md:grid-cols-2">
         {data.runs.filter((run) => run.state !== "detected").map((run) => {
           const play = playFor(run.gremlinId, run.verdict ?? "true_blind");
-          return <article key={run._id} className="hairline p-4 text-[13px]"><p className="mono text-[12px]">{run.gremlinId}</p><p className="mt-2">{run.diagnosis || play.what}</p><p className="mt-2 text-[var(--muted)]">{run.why || play.why}</p></article>;
+          return <article key={run._id} className="hairline p-4 text-[13px]"><p className="font-medium">{GREMLINS.find((gremlin) => gremlin.id === run.gremlinId)?.name ?? run.gremlinId}</p><p className="mt-2">{run.diagnosis || play.what}</p><p className="mt-2 text-[var(--muted)]">{run.why || play.why}</p></article>;
         })}
       </div>
+      {!data.raid.hallOfFame && data.raid.status === "done" && <div className="mt-6"><FixPlan target={{ raidId: id }} applied={fixes ?? []} /></div>}
       <div className="mt-4 flex gap-2">
         <Button variant="outline" onClick={() => void navigator.clipboard.writeText(markdown)}>Copy markdown</Button>
         <Button variant="outline" onClick={() => void navigator.clipboard.writeText(location.href)}>Copy share link</Button>

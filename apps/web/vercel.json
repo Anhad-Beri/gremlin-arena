@@ -7,9 +7,9 @@
         { "key": "Document-Policy", "value": "js-profiling" },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://*.sentry.io https://*.convex.cloud https://*.convex.site wss://*.convex.cloud wss://*.convex.site wss://*.sentry.io https://*.up.railway.app https:; worker-src 'self' blob:; font-src 'self' data:; frame-ancestors 'none'; report-to csp-endpoint"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://*.sentry.io https://*.convex.cloud https://*.convex.site wss://*.convex.cloud wss://*.convex.site wss://*.sentry.io https://*.up.railway.app https:; worker-src 'self' blob:; font-src 'self' data:; frame-ancestors 'self'; report-uri https://o4512623821586432.ingest.us.sentry.io/api/4512623824666624/security/?sentry_key=5e60fb448b8e817455519e4e12ae086e; report-to csp-endpoint"
         },
-        { "key": "Reporting-Endpoints", "value": "csp-endpoint=\"https://sentry.io/api/0/security/?sentry_key=public\"" }
+        { "key": "Reporting-Endpoints", "value": "csp-endpoint=\"https://o4512623821586432.ingest.us.sentry.io/api/4512623824666624/security/?sentry_key=5e60fb448b8e817455519e4e12ae086e\"" }
       ]
     }
   ]

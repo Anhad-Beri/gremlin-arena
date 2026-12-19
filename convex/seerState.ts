@@ -45,12 +45,12 @@ export const upsert = internalMutation({
 });
 
 export const attach = internalMutation({
-  args: { gremlinRunId: v.id("gremlinRuns"), rootCause: v.string() },
+  args: { gremlinRunId: v.id("gremlinRuns"), rootCause: v.optional(v.string()), status: v.string() },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.gremlinRunId);
     if (!run) return;
     await ctx.db.patch(args.gremlinRunId, {
-      evidence: { ...run.evidence, seerRootCause: args.rootCause.slice(0, 1000) },
+      evidence: { ...run.evidence, seerStatus: args.status.slice(0, 300), ...(args.rootCause ? { seerRootCause: args.rootCause.slice(0, 1000) } : {}) },
     });
   },
 });
