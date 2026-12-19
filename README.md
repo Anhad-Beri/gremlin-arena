@@ -23,7 +23,7 @@ The Crumb & Co. shop at `/shop` is the victim. `/coverage` asks Sentry about eac
 
 - **Standard raid:** five of six gremlins caught, each from a real Sentry signal (issues, spans, agent traces, and a Session Replay rage click).
 - **Blind spot, fix, re-run:** Silent Saboteur went unseen, the arena created a metric monitor, and the re-run was caught 276 seconds later by the issue that monitor opened.
-- **Pipeline drill:** error, span, log, metric, cron check-in, and feedback were all sent and read back. It also found a real gap: Sentry kept the test email address.
+- **Pipeline drill:** error, span, log, metric, cron check-in, and feedback were all sent and read back. It also found a real gap: Sentry kept the test email address. The fix plan's scrubbing change closes it, though Sentry can take a few minutes to apply it.
 - **Also seen arriving:** web vitals, profiles, CSP reports, and uptime checks on the worker.
 
 Not verified yet: Seer root cause (the Sentry org still needs its GitHub integration), signed webhooks, and a raid with all 18 gremlins. When Anchor Browser is unavailable, the rage clicks run in the visitor's own browser and the page says so.

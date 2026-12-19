@@ -165,7 +165,7 @@ async function applyOne(ctx: ActionCtx, conn: Conn, spec: FixSpec, existing: Det
     const res = await conn.call(`/api/0/projects/${conn.org}/${project}/`, "PUT", { sensitiveFields: [...before, ...added] });
     if (!res.ok) throw new Error(reason(res));
     await ctx.runMutation(internal.fixState.record, { ...owner, change: "scrubbing", previous: JSON.stringify(added), url });
-    return { key: spec.key, ok: true, detail: `${added.join(" and ")} will be scrubbed from new events in ${project}`, url };
+    return { key: spec.key, ok: true, detail: `${added.join(" and ")} will be scrubbed from new events in ${project}. Sentry can take a few minutes to start`, url };
   }
 
   const monitorUrl = (id: string) => `https://${conn.org}.sentry.io/monitors/${id}/`;

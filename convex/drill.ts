@@ -209,7 +209,7 @@ export const run = action({
           steps.push(!latest.ok
             ? { name: "PII leak", result: "Fail", detail: `Could not read the stored event. HTTP ${latest.status}.`, url: issueUrl(String(piiIssue.id)) }
             : leaks.length
-              ? { name: "PII leak", result: "Fail", detail: `The stored event still contains the test ${leaks.join(" and ")}. Add it to Sentry's sensitive fields.`, url: issueUrl(String(piiIssue.id)) }
+              ? { name: "PII leak", result: "Fail", detail: `The stored event still contains the test ${leaks.join(" and ")}. Add it to Sentry's sensitive fields. If you just did, wait a few minutes and drill again.`, url: issueUrl(String(piiIssue.id)) }
               : { name: "PII leak", result: "Pass", detail: "The test card and email were both scrubbed from the stored event.", url: issueUrl(String(piiIssue.id)) });
         }
 
