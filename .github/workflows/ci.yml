@@ -8,6 +8,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Steps cannot read secrets in an if, so the release step checks this instead.
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -20,15 +23,13 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm --filter web build
         env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: anhad-beri
           SENTRY_PROJECT: gremlin-web
           VITE_CONVEX_URL: ${{ secrets.VITE_CONVEX_URL }}
           VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
       - name: Sentry release deploy marker
-        if: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
+        if: env.SENTRY_AUTH_TOKEN != ''
         env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: anhad-beri
           SENTRY_PROJECT: gremlin-web
         run: npx sentry@latest releases finalize gremlin-arena@${{ github.sha }} || npx sentry@latest release finalize gremlin-arena@${{ github.sha }} || true
