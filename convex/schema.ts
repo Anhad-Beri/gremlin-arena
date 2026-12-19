@@ -1,6 +1,8 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+export const copilotToolValidator = v.object({ name: v.string(), detail: v.string(), ok: v.boolean(), ms: v.number() });
+
 export const evidenceValidator = v.object({
   issueId: v.optional(v.string()),
   issueUrl: v.optional(v.string()),
@@ -221,6 +223,8 @@ export default defineSchema({
     raidId: v.optional(v.id("raids")),
     role: v.string(),
     body: v.string(),
+    // The Sentry MCP tools the model called for this answer, in order.
+    tools: v.optional(v.array(copilotToolValidator)),
     createdAt: v.number(),
   }).index("by_raid", ["raidId"]),
 });

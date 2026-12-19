@@ -387,6 +387,24 @@ function useClientGremlins(raidId: string | undefined, runs: Array<{ _id: Id<"gr
   }, [raidId, runs, ran]);
 }
 
+// SENTRY:F26-sentry-mcp
+function CopilotTools({ calls }: { calls: Array<{ name: string; detail: string; ok: boolean; ms: number }> }) {
+  if (!calls.length) return <p className="mt-1 text-[11px] text-[var(--muted)]">No Sentry MCP tools were called for this answer.</p>;
+  return (
+    <div className="mt-1 rounded-lg border p-2 text-[11px]">
+      <p className="text-[var(--muted)]">Sentry MCP, read-only: {calls.length} tool {calls.length === 1 ? "call" : "calls"}</p>
+      <ul className="mono mt-1 space-y-1">
+        {calls.map((call, index) => (
+          <li key={index} className="break-words">
+            <span style={{ color: call.ok ? "var(--cyan)" : "var(--amber)" }}>{call.name}</span> {call.ok ? "" : "failed "}
+            <span className="text-[var(--muted)]">{call.detail} {(call.ms / 1000).toFixed(1)}s</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function RaidLive() {
   const { raidId } = useParams();
   const id = raidId as Id<"raids">;
@@ -527,7 +545,12 @@ function RaidLive() {
                 <button key={chip} type="button" className="rounded-full border px-2 py-1 text-[11px]" onClick={() => setQuestion(chip)}>{chip}</button>
               ))}
             </div>
-            {data.messages.map((message) => <p key={message._id} className="whitespace-pre-wrap text-[13px]"><span className="text-[var(--cyan)]">{message.role}: </span>{message.body}</p>)}
+            {data.messages.map((message) => (
+              <div key={message._id} className="text-[13px]">
+                <p className="whitespace-pre-wrap"><span className="text-[var(--cyan)]">{message.role}: </span>{message.body}</p>
+                {message.tools && <CopilotTools calls={message.tools} />}
+              </div>
+            ))}
             <input className="w-full rounded-lg border bg-transparent px-3 py-2" value={question} onChange={(event) => setQuestion(event.target.value)} />
             <Button type="submit" variant="outline">Ask</Button>
           </form>

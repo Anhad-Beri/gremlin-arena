@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, query } from "./_generated/server";
+import { copilotToolValidator } from "./schema";
 
 export const list = query({
   args: { raidId: v.id("raids") },
@@ -19,11 +20,11 @@ export const add = internalMutation({
 });
 
 export const replaceLast = internalMutation({
-  args: { raidId: v.id("raids"), body: v.string() },
+  args: { raidId: v.id("raids"), body: v.string(), tools: v.optional(v.array(copilotToolValidator)) },
   handler: async (ctx, args) => {
     const rows = await ctx.db.query("copilotMessages").withIndex("by_raid", (q) => q.eq("raidId", args.raidId)).collect();
     const last = rows.filter((row) => row.role === "assistant").at(-1);
-    if (last) await ctx.db.patch(last._id, { body: args.body.slice(0, 4000) });
-    else await ctx.db.insert("copilotMessages", { raidId: args.raidId, role: "assistant", body: args.body.slice(0, 4000), createdAt: Date.now() });
+    if (last) await ctx.db.patch(last._id, { body: args.body.slice(0, 4000), tools: args.tools });
+    else await ctx.db.insert("copilotMessages", { raidId: args.raidId, role: "assistant", body: args.body.slice(0, 4000), tools: args.tools, createdAt: Date.now() });
   },
 });
