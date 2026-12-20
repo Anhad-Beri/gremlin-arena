@@ -14,3 +14,8 @@ coverage
 .convex
 playwright-report
 test-results
+
+# Planning notes, kept on disk only
+docs/context/
+KICKOFF_PROMPT.txt
+BLOCKERS.md

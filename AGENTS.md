@@ -3,10 +3,8 @@
 This repo is a hackathon entry for **Build Break** (https://buildbreak.sh, run by Convex).
 Goal: win the **Week 1 Sentry prize** by making the deepest, most genuinely useful use of Sentry.
 
-## Before doing anything, read the context pack in order
-`docs/context/00_START_HERE.md` → `01_HACKATHON_RULES.md` → `02_PRODUCT_SPEC.md` → `03_ARCHITECTURE.md`
-→ `04_SENTRY_PLAN.md` → `05_BUILD_PLAN.md` → `06_SUBMISSION_KIT.md` → `07_MANUAL_SETUP.md`.
-Re-read `04_SENTRY_PLAN.md` before touching anything Sentry-related.
+## Before doing anything
+Read `README.md`, then `docs/SENTRY_COVERAGE.md` before touching anything Sentry-related.
 
 ## Build Break skill (official)
 The official Build Break skill is in `.agents/skills/buildbreak/` (copy: `.claude/skills/buildbreak/`).
@@ -14,15 +12,15 @@ Follow its SKILL.md for `hackathon.md`: evidence-only, exact header fields, part
 `convex, sentry, mastra, anchorbrowser`, redaction scan. Run its update action after every build phase.
 
 ## Non-negotiable rules
-- Deadline: **Sun Dec 20, 2026, 11:59 PM PT**. Ship P0 end to end first (`05_BUILD_PLAN.md`).
+- Deadline: **Sun Dec 20, 2026, 11:59 PM PT**.
 - Convex is the backend. Public repo plus live URL are required. The app must be new (started on or after Dec 14, 2026).
 - Partner use is judged from **source code and config only**, never from docs.
-- Tag every Sentry touchpoint with `// SENTRY:Fxx-name` (IDs in `04_SENTRY_PLAN.md`).
+- Tag every Sentry touchpoint with `// SENTRY:Fxx-name` (IDs in `docs/SENTRY_COVERAGE.md`).
 - Anything marked **VERIFY**: check current docs (docs.sentry.io, docs.convex.dev, mastra.ai/docs,
   docs.anchorbrowser.io) before coding it.
 - **Never commit, push or deploy without asking Anhad first.** Never commit secrets. Use `.env.example` names only.
-- Ask Anhad before running scaffolding commands (e.g. `npm create convex@latest`) and for any step in
-  `07_MANUAL_SETUP.md` (accounts, tokens, Sentry UI settings).
+- Ask Anhad before running scaffolding commands (e.g. `npm create convex@latest`) and for any
+  manual setup (accounts, tokens, Sentry UI settings).
 
 ## Commands (update as the repo takes shape)
 - Install: `pnpm i`

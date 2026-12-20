@@ -1,5 +1,7 @@
 # Gremlin Arena: a fire drill for your Sentry setup
 
+**Demo video (2:30): https://youtu.be/D5s48PIXIT8**
+
 Connect your Sentry org and Gremlin Arena audits the setup, fires safe test failures through it, and shows which kinds of breakage you would catch, how fast, and which ones would slip through, with a fix for each gap. Crumb & Co. is the built-in demo target so anyone can watch a full raid.
 
 Sentry's own checks prove that data arrives. They do not prove that every kind of failure would be detected. That is the gap this app tests.
@@ -9,27 +11,45 @@ Built for Build Break 2026, Week 1, Sentry track.
 ## Try it
 
 Live app: https://gremlin-arena.vercel.app
-Worker: https://gremlin-arena-production.up.railway.app
+Worker: https://gremlin-arena-production.up.railway.app/healthz
 Convex: https://kindred-puffin-715.convex.cloud
 
 1. Open the live URL and choose **Test my Sentry setup**, or **Watch a demo raid** for Crumb & Co.
 2. Watch the lanes move from attacking to a Sentry signal, or to a blind spot.
-3. Open Silent Saboteur, the planned blind spot. Review the fix plan, apply it, and re-run. Sentry checks metric monitors over a 5-minute window, so the alert takes about 1 to 7 minutes. Every change can be undone.
+3. Open Silent Saboteur, the planned blind spot. Review the fix plan, apply it, and re-run. Sentry checks metric monitors over a 5-minute window, so the alert can take a few minutes. Every change can be undone.
 4. Open the report for the detection score and what each gremlin left in Sentry.
 
 The Crumb & Co. shop at `/shop` is the victim. `/coverage` asks Sentry about each feature when the page loads and says Verified live only when Sentry returns evidence.
 
+## Screenshots
+
+**Distributed trace:** one request, from Convex into the worker.
+
+![Trace waterfall across Convex and the worker](docs/sentry-evidence/01-trace.png)
+
+**Seer root cause:** it found the real bug in the checkout code.
+
+![Seer root cause on the Null Pixie issue](docs/sentry-evidence/03-seer-root-cause.png)
+
+**AI agent tracing:** the support bot burning tokens, with its model call, tokens, and tool calls.
+
+![Agent trace with model call, tokens, and tool calls](docs/sentry-evidence/02-agent-trace.png)
+
+**The monitor Gremlin Arena created:** `checkout.total_mismatch`, added to Sentry after one confirmation.
+
+![The checkout.total_mismatch metric monitor Gremlin Arena created in Sentry](docs/sentry-evidence/05-monitor-created.png)
+
 ## Verified on production, Dec 19 2026 (UTC)
 
 - **All 18 gremlins:** 17 caught on the first run, each by the signal it is graded on. The 18th, Silent Saboteur, is the planned blind spot.
-- **Blind spot, fix, re-run:** the arena created a metric monitor for Silent Saboteur, and the issue that monitor opened caught the re-run, 76 seconds later in the latest raid and up to 309 in earlier ones.
+- **Blind spot, fix, re-run:** the arena created a metric monitor for Silent Saboteur, and the issue that monitor opened caught the re-run in 76 and 128 seconds in the two most recent raids. Sentry checks metric monitors over a 5-minute window, so it varies: earlier runs took up to 309 seconds.
 - **Webhooks:** Sentry pushes errors to Convex with a signed webhook, which caught Null Pixie 9.7 seconds after it landed.
 - **Seer:** it wrote a root cause for Null Pixie, Broken Tool, and Flag Flipper, which all hit bugs in the bakery's own code.
 - **Copilot:** it answered three questions by calling Sentry's MCP server, and the tool calls show up in the chat and as spans in Sentry. It can reach seven tools, all read-only, and emails and IP addresses are removed before the model sees the results.
 - **Pipeline drill:** error, span, log, metric, cron check-in, and feedback were all sent and read back. It also found a real gap: Sentry kept the test email address. The fix plan's scrubbing change closes it, though Sentry can take a few minutes to apply it.
 - **Also seen arriving:** web vitals, profiles, CSP reports, and uptime checks on the worker.
 
-Anchor Browser's credits have run out, so the rage clicks run in the visitor's own browser, and the page says so.
+The Anchor Browser integration is wired in, but Build Break credits haven't been distributed yet, so rage clicks currently run in the visitor's own browser, and the page says so.
 
 ## How Sentry powers it
 
@@ -72,15 +92,11 @@ Gremlins only target this app. Chaos flags expire. Refunds require a signed toke
 
 ## Evidence
 
-Judges cannot sign in to the Sentry org, so these are screenshots of it. IP addresses are covered. [The evidence page](docs/sentry-evidence/README.md) explains all 23.
+Judges cannot sign in to the Sentry org, so these screenshots, along with the [four above](#screenshots), show what is in it. IP addresses are covered. [The evidence page](docs/sentry-evidence/README.md) explains all 23.
 
 **The blind spot.** Order totals were wrong, nothing crashed, and nobody was told.
 
 ![Silent Saboteur marked true blind, with a fix plan](docs/sentry-evidence/04-blind-spot.png)
-
-**The fix.** The arena created this monitor in Sentry after one confirmation.
-
-![The metric monitor Gremlin Arena created in Sentry](docs/sentry-evidence/05-monitor-created.png)
 
 **The re-run.** The same attack, now caught by that monitor.
 
@@ -89,18 +105,6 @@ Judges cannot sign in to the Sentry org, so these are screenshots of it. IP addr
 **The Copilot.** It looks things up with read-only Sentry MCP tools and lists every call.
 
 ![Incident Copilot answers with the Sentry MCP tools it called](docs/sentry-evidence/23-copilot-mcp.png)
-
-**Seer.** It found the real bug in the checkout code.
-
-![Seer root cause on the Null Pixie issue](docs/sentry-evidence/03-seer-root-cause.png)
-
-**One trace, from Convex into the worker.**
-
-![Trace waterfall across Convex and the worker](docs/sentry-evidence/01-trace.png)
-
-**The support bot burning tokens.**
-
-![Agent trace with model call, tokens, and tool calls](docs/sentry-evidence/02-agent-trace.png)
 
 <details>
 <summary>The other 16 screenshots</summary>

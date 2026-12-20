@@ -20,7 +20,7 @@
 - **Convex:** raids, shop, detection, and the Sentry webhook (`convex/schema.ts`, `convex/raids.ts`, `convex/http.ts`)
 - **Mastra:** ShopBot, Commander, and Copilot agents (`apps/worker/src/agents.ts`)
 - **Sentry:** browser, worker, and Convex SDKs, plus setup audit and a scoped drill client (`apps/web/src/sentry.ts`, `convex/lib/sentry.ts`, `convex/audit.ts`, `convex/drill.ts`)
-- **Anchor Browser:** rage-click session against the public shop (`apps/worker/src/anchor.ts`)
+- **Anchor Browser:** the rage-click session against the public shop is wired in (`apps/worker/src/anchor.ts`), but Build Break credits haven't been distributed yet, so rage clicks currently run in the visitor's own browser (`apps/web/src/App.tsx`)
 
 ## Log
 
