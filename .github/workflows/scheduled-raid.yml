@@ -8,13 +8,23 @@ on:
 jobs:
   raid:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # SENTRY:F14-crons
+      # GitHub can start scheduled runs hours late, so the check-in margin is wide.
       - name: Run a standard raid inside a Sentry cron monitor
         env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           CONVEX_URL: ${{ secrets.CONVEX_URL }}
-        run: npx sentry@latest monitors run scheduled-raid -- node scripts/run-raid.mjs
+        run: >-
+          npx -y sentry@4 monitor run scheduled-raid
+          --environment production
+          --schedule "0 */6 * * *"
+          --timezone UTC
+          --check-in-margin 300
+          --max-runtime 30
+          -- node scripts/run-raid.mjs
